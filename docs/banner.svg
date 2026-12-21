@@ -1,0 +1,155 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 400" width="1280" height="400" role="img" aria-labelledby="bannerTitle bannerDesc">
+  <title id="bannerTitle">Baixar Áudio Panda</title>
+  <desc id="bannerDesc">Extensão do Chrome e app local para baixar somente o áudio das aulas em HLS e salvar em .m4a.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0A0F1F"/>
+      <stop offset="0.55" stop-color="#15163A"/>
+      <stop offset="1" stop-color="#2B1452"/>
+    </linearGradient>
+    <linearGradient id="brand" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FF5A5F"/>
+      <stop offset="1" stop-color="#FF9A3D"/>
+    </linearGradient>
+    <linearGradient id="brandText" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#FFC17A"/>
+      <stop offset="1" stop-color="#FF6B6B"/>
+    </linearGradient>
+    <linearGradient id="waveGrad" gradientUnits="userSpaceOnUse" x1="828" y1="0" x2="1180" y2="0">
+      <stop offset="0" stop-color="#FF9A3D"/>
+      <stop offset="0.35" stop-color="#FF5A8A"/>
+      <stop offset="0.7" stop-color="#8B5CF6"/>
+      <stop offset="1" stop-color="#38BDF8"/>
+    </linearGradient>
+    <radialGradient id="glass" cx="0.2" cy="0.1" r="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.14"/>
+      <stop offset="0.6" stop-color="#FFFFFF" stop-opacity="0.05"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.03"/>
+    </radialGradient>
+    <pattern id="dots" width="26" height="26" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.25" fill="#FFFFFF" opacity="0.10"/>
+    </pattern>
+    <filter id="blur" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="70"/>
+    </filter>
+    <filter id="softShadow" x="-25%" y="-25%" width="150%" height="170%">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#050816" flood-opacity="0.45"/>
+    </filter>
+    <filter id="chipShadow" x="-30%" y="-30%" width="160%" height="180%">
+      <feDropShadow dx="0" dy="8" stdDeviation="9" flood-color="#050816" flood-opacity="0.40"/>
+    </filter>
+    <clipPath id="roundClip">
+      <rect width="1280" height="400" rx="28"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#roundClip)" font-family="'Segoe UI', 'Inter', 'Helvetica Neue', Arial, sans-serif">
+    <rect width="1280" height="400" fill="url(#bg)"/>
+    <rect width="1280" height="400" fill="url(#dots)"/>
+
+    <!-- brilhos coloridos de fundo -->
+    <circle cx="1085" cy="40" r="260" fill="#FF5A5F" opacity="0.34" filter="url(#blur)"/>
+    <circle cx="780" cy="405" r="250" fill="#4F46E5" opacity="0.42" filter="url(#blur)"/>
+    <circle cx="1245" cy="340" r="190" fill="#EC4899" opacity="0.30" filter="url(#blur)"/>
+    <circle cx="120" cy="410" r="170" fill="#0EA5E9" opacity="0.20" filter="url(#blur)"/>
+
+    <!-- logo -->
+    <g filter="url(#softShadow)">
+      <rect x="64" y="80" width="92" height="92" rx="24" fill="url(#brand)"/>
+      <rect x="64" y="80" width="92" height="46" rx="24" fill="#FFFFFF" opacity="0.10"/>
+      <rect x="82.9" y="116.8" width="6.4" height="18.4" rx="3.2" fill="#FFFFFF"/>
+      <rect x="92.1" y="110.4" width="6.4" height="31.2" rx="3.2" fill="#FFFFFF"/>
+      <path d="M107.2 107.6 L107.2 144.4 L135.8 126 Z" fill="#FFFFFF"/>
+    </g>
+
+    <!-- título e subtítulo -->
+    <text x="178" y="124" font-size="48" font-weight="800" letter-spacing="-0.6" fill="#FFFFFF">Baixar Áudio <tspan fill="url(#brandText)">Panda</tspan></text>
+    <text x="180" y="163" font-size="19" fill="#C7D2FE">Só o áudio das aulas. Pronto para o trajeto.</text>
+
+    <!-- etiquetas -->
+    <g font-size="13.5" font-weight="600">
+      <rect x="64" y="192" width="112" height="34" rx="17" fill="#22C55E" fill-opacity="0.14" stroke="#4ADE80" stroke-opacity="0.40"/>
+      <circle cx="82" cy="209" r="4" fill="#4ADE80"/>
+      <text x="94" y="214" fill="#BBF7D0">só áudio</text>
+
+      <rect x="186" y="192" width="120" height="34" rx="17" fill="#22C55E" fill-opacity="0.14" stroke="#4ADE80" stroke-opacity="0.40"/>
+      <circle cx="204" cy="209" r="4" fill="#4ADE80"/>
+      <text x="216" y="214" fill="#BBF7D0">HLS • fMP4</text>
+
+      <rect x="316" y="192" width="130" height="34" rx="17" fill="#3B82F6" fill-opacity="0.16" stroke="#60A5FA" stroke-opacity="0.45"/>
+      <circle cx="334" cy="209" r="4" fill="#60A5FA"/>
+      <text x="346" y="214" fill="#BFDBFE">Chrome MV3</text>
+
+      <rect x="456" y="192" width="212" height="34" rx="17" fill="#F97316" fill-opacity="0.16" stroke="#FDBA74" stroke-opacity="0.45"/>
+      <circle cx="474" cy="209" r="4" fill="#FDBA74"/>
+      <text x="486" y="214" fill="#FED7AA">Windows + Python 3.13</text>
+    </g>
+
+    <text x="64" y="268" font-size="15" fill="#A5B4FC" opacity="0.92">Extensão do Chrome + app local  •  código próprio  •  sem DRM</text>
+
+    <!-- estrelinhas decorativas -->
+    <g fill="#FDE68A" opacity="0.85">
+      <path d="M704 74 l3.2 7.4 7.4 3.2 -7.4 3.2 -3.2 7.4 -3.2 -7.4 -7.4 -3.2 7.4 -3.2 z"/>
+      <path d="M760 300 l2.4 5.6 5.6 2.4 -5.6 2.4 -2.4 5.6 -2.4 -5.6 -5.6 -2.4 5.6 -2.4 z" opacity="0.7"/>
+      <circle cx="735" cy="190" r="3" fill="#F472B6" opacity="0.9"/>
+      <circle cx="680" cy="345" r="2.5" fill="#38BDF8" opacity="0.9"/>
+    </g>
+
+    <!-- cartão de vidro com o waveform -->
+    <g filter="url(#softShadow)">
+      <rect x="806" y="80" width="410" height="222" rx="26" fill="url(#glass)" stroke="#FFFFFF" stroke-opacity="0.20" stroke-width="1.4"/>
+    </g>
+    <circle cx="834" cy="106" r="5" fill="#FF5F57"/>
+    <circle cx="850" cy="106" r="5" fill="#FEBC2E"/>
+    <circle cx="866" cy="106" r="5" fill="#28C840"/>
+    <text x="882" y="110" font-family="Consolas, 'SFMono-Regular', Menlo, monospace" font-size="12" letter-spacing="1.4" fill="#A5B4FC">AUDIO.M3U8 → AULA.M4A</text>
+
+    <g fill="url(#waveGrad)">
+      <rect x="828" y="184" width="7" height="24" rx="3.5" opacity="0.70"/>
+      <rect x="843" y="176" width="7" height="40" rx="3.5" opacity="0.75"/>
+      <rect x="858" y="165" width="7" height="62" rx="3.5" opacity="0.80"/>
+      <rect x="873" y="178" width="7" height="36" rx="3.5" opacity="0.80"/>
+      <rect x="888" y="157" width="7" height="78" rx="3.5" opacity="0.85"/>
+      <rect x="903" y="144" width="7" height="104" rx="3.5" opacity="0.88"/>
+      <rect x="918" y="161" width="7" height="70" rx="3.5" opacity="0.88"/>
+      <rect x="933" y="135" width="7" height="122" rx="3.5" opacity="0.92"/>
+      <rect x="948" y="152" width="7" height="88" rx="3.5" opacity="0.92"/>
+      <rect x="963" y="123" width="7" height="146" rx="3.5" opacity="0.96"/>
+      <rect x="978" y="143" width="7" height="106" rx="3.5" opacity="0.96"/>
+      <rect x="993" y="112" width="7" height="168" rx="3.5"/>
+      <rect x="1008" y="133" width="7" height="126" rx="3.5"/>
+      <rect x="1023" y="110" width="7" height="172" rx="3.5"/>
+      <rect x="1038" y="130" width="7" height="132" rx="3.5"/>
+      <rect x="1053" y="121" width="7" height="150" rx="3.5"/>
+      <rect x="1068" y="139" width="7" height="112" rx="3.5" opacity="0.95"/>
+      <rect x="1083" y="129" width="7" height="134" rx="3.5" opacity="0.92"/>
+      <rect x="1098" y="150" width="7" height="92" rx="3.5" opacity="0.90"/>
+      <rect x="1113" y="140" width="7" height="112" rx="3.5" opacity="0.86"/>
+      <rect x="1128" y="158" width="7" height="76" rx="3.5" opacity="0.84"/>
+      <rect x="1143" y="153" width="7" height="86" rx="3.5" opacity="0.80"/>
+      <rect x="1158" y="169" width="7" height="54" rx="3.5" opacity="0.76"/>
+      <rect x="1173" y="179" width="7" height="34" rx="3.5" opacity="0.72"/>
+    </g>
+
+    <text x="828" y="286" font-size="12" fill="#A5B4FC" opacity="0.85">exemplo: aula de 1h31 → 84,3 MB de áudio</text>
+
+    <!-- chips flutuantes -->
+    <g filter="url(#chipShadow)" transform="rotate(3 1112 62)">
+      <rect x="1040" y="44" width="148" height="38" rx="19" fill="#16A34A" stroke="#86EFAC" stroke-opacity="0.55"/>
+      <circle cx="1060" cy="63" r="4.5" fill="#DCFCE7"/>
+      <text x="1072" y="68" font-size="14" font-weight="700" fill="#FFFFFF" font-family="Consolas, 'SFMono-Regular', Menlo, monospace">audio.m3u8</text>
+    </g>
+
+    <g filter="url(#chipShadow)" transform="rotate(-4 822 322)">
+      <rect x="756" y="302" width="128" height="38" rx="19" fill="#2563EB" stroke="#93C5FD" stroke-opacity="0.6"/>
+      <circle cx="776" cy="321" r="4.5" fill="#DBEAFE"/>
+      <text x="788" y="326" font-size="14" font-weight="700" fill="#FFFFFF">Aula.m4a</text>
+    </g>
+
+    <!-- selo de play -->
+    <g filter="url(#chipShadow)">
+      <circle cx="1146" cy="310" r="34" fill="url(#brand)" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="1.5"/>
+      <path d="M1138 294 L1138 326 L1165 310 Z" fill="#FFFFFF"/>
+    </g>
+  </g>
+</svg>

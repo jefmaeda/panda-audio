@@ -1,0 +1,168 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 564" width="1200" height="564" role="img" aria-labelledby="archTitle archDesc">
+  <title id="archTitle">Arquitetura do Baixar Áudio Panda</title>
+  <desc id="archDesc">Fluxo em quatro etapas: o player da aula pede o audio.m3u8, a extensão do Chrome captura a URL, o app local baixa só o áudio e o arquivo Aula.m4a é salvo no computador.</desc>
+  <defs>
+    <linearGradient id="logoBrand" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FF5A5F"/>
+      <stop offset="1" stop-color="#FF9A3D"/>
+    </linearGradient>
+    <linearGradient id="a1" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#2563EB"/>
+      <stop offset="1" stop-color="#F97316"/>
+    </linearGradient>
+    <linearGradient id="a2" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#F97316"/>
+      <stop offset="1" stop-color="#16A34A"/>
+    </linearGradient>
+    <linearGradient id="a3" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#16A34A"/>
+      <stop offset="1" stop-color="#7C3AED"/>
+    </linearGradient>
+    <pattern id="softDots" width="30" height="30" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.2" fill="#CBD5E1" opacity="0.55"/>
+    </pattern>
+    <filter id="cardShadow" x="-25%" y="-25%" width="150%" height="175%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#1E293B" flood-opacity="0.10"/>
+    </filter>
+    <filter id="blurBg" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="60"/>
+    </filter>
+    <clipPath id="archClip">
+      <rect width="1200" height="564" rx="28"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#archClip)" font-family="'Segoe UI', 'Inter', 'Helvetica Neue', Arial, sans-serif">
+    <rect width="1200" height="564" fill="#F7F9FF"/>
+    <rect width="1200" height="564" fill="url(#softDots)"/>
+    <circle cx="90" cy="40" r="150" fill="#60A5FA" opacity="0.16" filter="url(#blurBg)"/>
+    <circle cx="1130" cy="70" r="170" fill="#F472B6" opacity="0.14" filter="url(#blurBg)"/>
+    <circle cx="1120" cy="540" r="170" fill="#A78BFA" opacity="0.16" filter="url(#blurBg)"/>
+    <circle cx="60" cy="540" r="160" fill="#34D399" opacity="0.14" filter="url(#blurBg)"/>
+
+    <!-- título -->
+    <text x="48" y="62" font-size="30" font-weight="800" letter-spacing="-0.4" fill="#0F172A">Como funciona por dentro</text>
+    <text x="48" y="92" font-size="15.5" fill="#64748B">Da requisição do player até o arquivo .m4a no seu computador — sem baixar vídeo e sem contornar DRM.</text>
+
+    <!-- mini logo -->
+    <g filter="url(#cardShadow)">
+      <rect x="1112" y="30" width="40" height="40" rx="11" fill="url(#logoBrand)"/>
+      <rect x="1120.2" y="46" width="2.8" height="8" rx="1.4" fill="#FFFFFF"/>
+      <rect x="1124.2" y="43.2" width="2.8" height="13.6" rx="1.4" fill="#FFFFFF"/>
+      <path d="M1130.8 42 L1130.8 58 L1143.2 50 Z" fill="#FFFFFF"/>
+    </g>
+
+    <!-- cartão 1 — player -->
+    <g filter="url(#cardShadow)">
+      <rect x="48" y="128" width="240" height="232" rx="22" fill="#FFFFFF" stroke="#DBEAFE" stroke-width="1.5"/>
+    </g>
+    <rect x="68" y="148" width="48" height="48" rx="14" fill="#EFF6FF"/>
+    <g fill="none" stroke="#2563EB" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="78" y="160" width="28" height="22" rx="4"/>
+      <path d="M78 167 H106"/>
+    </g>
+    <circle cx="83" cy="163.5" r="1.3" fill="#2563EB"/>
+    <path d="M90 171 L90 179 L97 175 Z" fill="#2563EB"/>
+    <circle cx="270" cy="172" r="15" fill="#2563EB"/>
+    <text x="270" y="177" text-anchor="middle" font-size="13" font-weight="800" fill="#FFFFFF">1</text>
+    <text x="68" y="224" font-size="19" font-weight="800" fill="#0F172A">Player da aula</text>
+    <text x="68" y="250" font-size="14" fill="#475569">
+      <tspan x="68" dy="0">O Chrome pede o</tspan>
+      <tspan x="68" dy="20">audio.m3u8 para tocar</tspan>
+      <tspan x="68" dy="20">a aula no player.</tspan>
+    </text>
+    <rect x="68" y="322" width="140" height="26" rx="13" fill="#EFF6FF"/>
+    <text x="80" y="339" font-size="11.5" font-weight="700" fill="#2563EB">requisição de rede</text>
+
+    <!-- seta 1 -->
+    <line x1="300" y1="244" x2="323" y2="244" stroke="url(#a1)" stroke-width="4" stroke-linecap="round"/>
+    <path d="M321 236 L334 244 L321 252 Z" fill="#F97316"/>
+
+    <!-- cartão 2 — extensão -->
+    <g filter="url(#cardShadow)">
+      <rect x="336" y="128" width="240" height="232" rx="22" fill="#FFFFFF" stroke="#FED7AA" stroke-width="1.5"/>
+    </g>
+    <rect x="356" y="148" width="48" height="48" rx="14" fill="#FFF7ED"/>
+    <rect x="366" y="157" width="32" height="32" rx="9" fill="url(#logoBrand)"/>
+    <rect x="372.6" y="169.8" width="2.2" height="6.4" rx="1.1" fill="#FFFFFF"/>
+    <rect x="375.8" y="167.6" width="2.2" height="10.8" rx="1.1" fill="#FFFFFF"/>
+    <path d="M381 165.6 L381 180.4 L391 173 Z" fill="#FFFFFF"/>
+    <circle cx="558" cy="172" r="15" fill="#F97316"/>
+    <text x="558" y="177" text-anchor="middle" font-size="13" font-weight="800" fill="#FFFFFF">2</text>
+    <text x="356" y="224" font-size="19" font-weight="800" fill="#0F172A">Extensão Chrome</text>
+    <text x="356" y="250" font-size="14" fill="#475569">
+      <tspan x="356" dy="0">Observa o tráfego de</tspan>
+      <tspan x="356" dy="20">todas as abas e iframes</tspan>
+      <tspan x="356" dy="20">e captura o audio.m3u8.</tspan>
+    </text>
+    <rect x="356" y="322" width="132" height="26" rx="13" fill="#FFF7ED"/>
+    <text x="368" y="339" font-size="11.5" font-weight="700" fill="#C2410C">webRequest • MV3</text>
+
+    <!-- seta 2 -->
+    <line x1="588" y1="244" x2="611" y2="244" stroke="url(#a2)" stroke-width="4" stroke-linecap="round"/>
+    <path d="M609 236 L622 244 L609 252 Z" fill="#16A34A"/>
+
+    <!-- cartão 3 — app local -->
+    <g filter="url(#cardShadow)">
+      <rect x="624" y="128" width="240" height="232" rx="22" fill="#FFFFFF" stroke="#BBF7D0" stroke-width="1.5"/>
+    </g>
+    <rect x="644" y="148" width="48" height="48" rx="14" fill="#F0FDF4"/>
+    <g fill="none" stroke="#16A34A" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M668 160 V176"/>
+      <path d="M661 169 L668 176 L675 169"/>
+      <path d="M657 179 V183 H679 V179"/>
+    </g>
+    <circle cx="846" cy="172" r="15" fill="#16A34A"/>
+    <text x="846" y="177" text-anchor="middle" font-size="13" font-weight="800" fill="#FFFFFF">3</text>
+    <text x="644" y="224" font-size="19" font-weight="800" fill="#0F172A">App local</text>
+    <text x="644" y="250" font-size="14" fill="#475569">
+      <tspan x="644" dy="0">Recebe o pedido em</tspan>
+      <tspan x="644" dy="20">127.0.0.1:8765 e baixa</tspan>
+      <tspan x="644" dy="20">só o áudio, com progresso.</tspan>
+    </text>
+    <rect x="644" y="322" width="132" height="26" rx="13" fill="#F0FDF4"/>
+    <text x="656" y="339" font-size="11.5" font-weight="700" fill="#15803D">Python • Tkinter</text>
+
+    <!-- seta 3 -->
+    <line x1="876" y1="244" x2="899" y2="244" stroke="url(#a3)" stroke-width="4" stroke-linecap="round"/>
+    <path d="M897 236 L910 244 L897 252 Z" fill="#7C3AED"/>
+
+    <!-- cartão 4 — arquivo final -->
+    <g filter="url(#cardShadow)">
+      <rect x="912" y="128" width="240" height="232" rx="22" fill="#FFFFFF" stroke="#DDD6FE" stroke-width="1.5"/>
+    </g>
+    <rect x="932" y="148" width="48" height="48" rx="14" fill="#F5F3FF"/>
+    <g fill="none" stroke="#7C3AED" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M946 158 H962 L970 166 V186 H946 Z"/>
+      <path d="M962 158 V166 H970"/>
+    </g>
+    <g stroke="#7C3AED" stroke-width="2.2" stroke-linecap="round">
+      <path d="M952 181 V175"/>
+      <path d="M957 181 V171"/>
+      <path d="M962 181 V176"/>
+    </g>
+    <circle cx="1134" cy="172" r="15" fill="#7C3AED"/>
+    <text x="1134" y="177" text-anchor="middle" font-size="13" font-weight="800" fill="#FFFFFF">4</text>
+    <text x="932" y="224" font-size="19" font-weight="800" fill="#0F172A">Aula.m4a</text>
+    <text x="932" y="250" font-size="14" fill="#475569">
+      <tspan x="932" dy="0">Arquivo fMP4 pronto</tspan>
+      <tspan x="932" dy="20">para ouvir no celular ou</tspan>
+      <tspan x="932" dy="20">no VLC, sem gastar dados.</tspan>
+    </text>
+    <rect x="932" y="322" width="168" height="26" rx="13" fill="#F5F3FF"/>
+    <text x="944" y="339" font-size="11.5" font-weight="700" fill="#6D28D9">Downloads\Panda Audio</text>
+
+    <!-- dois caminhos -->
+    <text x="48" y="398" font-size="12.5" font-weight="800" letter-spacing="1.6" fill="#64748B">DOIS CAMINHOS, MESMO RESULTADO</text>
+
+    <rect x="48" y="412" width="1104" height="54" rx="16" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="1.5"/>
+    <rect x="64" y="425" width="170" height="28" rx="14" fill="#16A34A"/>
+    <text x="149" y="443" text-anchor="middle" font-size="11.5" font-weight="800" fill="#FFFFFF">COM A EXTENSÃO</text>
+    <text x="252" y="444" font-size="14.5" font-weight="600" fill="#065F46">Dê play na aula  →  clique no ícone  →  Baixar este áudio  →  Aula.m4a salvo</text>
+
+    <rect x="48" y="478" width="1104" height="54" rx="16" fill="#FFF7ED" stroke="#FED7AA" stroke-width="1.5"/>
+    <rect x="64" y="491" width="204" height="28" rx="14" fill="#F97316"/>
+    <text x="166" y="509" text-anchor="middle" font-size="11.5" font-weight="800" fill="#FFFFFF">SEM A EXTENSÃO (FALLBACK)</text>
+    <text x="286" y="510" font-size="14.5" font-weight="600" fill="#9A3412">F12 → Network → audio.m3u8 → Copy URL → cole no app → Baixar áudio</text>
+  </g>
+</svg>

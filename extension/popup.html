@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="popup.css">
+  <title>Baixar Áudio Panda</title>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <img class="logo" src="icons/icon48.png" alt="">
+      <div>
+        <h1>Baixar Áudio</h1>
+        <p class="sub">Extensão • Panda</p>
+      </div>
+    </div>
+    <span id="helperStatus" class="status checking">verificando...</span>
+  </header>
+
+  <main>
+    <p class="hint">Dê play na aula. Quando o <code>audio.m3u8</code> aparecer, ele vem aqui embaixo.</p>
+
+    <div id="empty" class="empty">
+      <strong>Nada capturado nesta aba ainda.</strong><br>
+      Dê play na aula e espere o vídeo carregar. Se já estava tocando, recarregue a página.
+    </div>
+
+    <div id="list" class="list"></div>
+
+    <div class="name-row">
+      <label for="name">Nome do arquivo (opcional)</label>
+      <input id="name" type="text" placeholder="Aula" maxlength="100">
+    </div>
+
+    <div class="actions">
+      <button id="refresh" class="secondary" type="button">Atualizar</button>
+      <span id="toast" class="toast"></span>
+    </div>
+  </main>
+
+  <footer>
+    <span>O app <strong>Baixar audio Panda</strong> precisa estar aberto.</span>
+  </footer>
+
+  <script src="popup.js"></script>
+</body>
+</html>
