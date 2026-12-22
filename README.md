@@ -4,23 +4,27 @@
 
 ### 🎧 Só o áudio das aulas. Pronto para o trajeto.
 
-**Um downloader próprio para aulas em HLS (Panda Video): a extensão do Chrome captura o `audio.m3u8` sozinha e o app local baixa apenas o áudio em `.m4a` — leve, rápido e sem gastar dados móveis.**
+**Extensão do Chrome 100% autônoma: captura o `audio.m3u8` da aula, baixa apenas o áudio em `.m4a` e salva direto na pasta que você escolher ou no seu Google Drive — sem app local, sem `ffmpeg` e sem downloaders de terceiros.**
 
 <br>
 
-[![Python](https://img.shields.io/badge/Python-3.13-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![Chrome MV3](https://img.shields.io/badge/Chrome_Extension-MV3-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white)](https://developer.chrome.com/docs/extensions/develop/migrate/what-is-mv3)
-[![Windows](https://img.shields.io/badge/Windows-10%2B-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://www.microsoft.com/windows)
-[![HLS fMP4](https://img.shields.io/badge/HLS-fMP4-FF5A5F?style=for-the-badge)](https://datatracker.ietf.org/doc/html/rfc8216)
+[![Chrome 116+](https://img.shields.io/badge/Chrome-116%2B-34A853?style=for-the-badge&logo=googlechrome&logoColor=white)](https://www.google.com/chrome/)
+[![JavaScript](https://img.shields.io/badge/JavaScript-ES2022-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)](https://developer.mozilla.org/docs/Web/JavaScript)
 
+[![HLS fMP4](https://img.shields.io/badge/HLS-fMP4-FF5A5F?style=for-the-badge)](https://datatracker.ietf.org/doc/html/rfc8216)
 [![Saída .m4a](https://img.shields.io/badge/Sa%C3%ADda-.m4a-7C3AED?style=for-the-badge)](https://en.wikipedia.org/wiki/MP4_file_format)
-[![Fase 2 concluída](https://img.shields.io/badge/Fase_2-conclu%C3%ADda-16A34A?style=for-the-badge)](CHANGELOG.md)
+[![Google Drive](https://img.shields.io/badge/Google_Drive-upload_resumable-1FA463?style=for-the-badge&logo=googledrive&logoColor=white)](docs/google-cloud.md)
+[![Computador](https://img.shields.io/badge/Pasta_local-File_System_Access-2563EB?style=for-the-badge&logo=windows&logoColor=white)](#-dois-destinos)
+
+[![Fase 3 concluída](https://img.shields.io/badge/Fase_3-conclu%C3%ADda-16A34A?style=for-the-badge)](CHANGELOG.md)
+[![Testes 30/30](https://img.shields.io/badge/Testes-30%2F30_unit_%2B_17%2F17_e2e-16A34A?style=for-the-badge&logo=nodedotjs&logoColor=white)](#-testes)
 [![Licença MIT](https://img.shields.io/badge/Licen%C3%A7a-MIT-22C55E?style=for-the-badge&logo=opensourceinitiative&logoColor=white)](LICENSE)
 [![GitHub](https://img.shields.io/badge/GitHub-jefmaeda-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/jefmaeda)
 
 </div>
 
-> 🎯 **Objetivo:** baixar **somente o áudio** das aulas para ouvir no trajeto, com um clique, sem copiar URL manualmente e com **100% de código próprio** — sem serviços ou downloaders de terceiros.
+> 🎯 **Objetivo:** baixar **somente o áudio** das aulas para ouvir no trajeto, com um clique, sem copiar URL manualmente e com **100% de código próprio** — sem serviços ou downloaders de terceiros. A partir da **v2.0**, a extensão faz tudo sozinha: baixa, verifica e entrega o arquivo no computador ou no Google Drive.
 
 ---
 
@@ -28,18 +32,18 @@
 
 <table>
   <tr>
-    <td width="57%" valign="top">
-      <img src="docs/screenshots/app.png" alt="Janela do app local Baixar Áudio Panda mostrando um download em andamento" width="100%">
-      <p align="center"><sub><b>💻 App local</b> — progresso, velocidade, cancelar e log detalhado</sub></p>
+    <td width="42%" valign="top">
+      <img src="docs/screenshots/popup.png" alt="Popup v2 da extensão com capturas de áudio da aba, nome editável, escolha de destino e fila de downloads" width="100%">
+      <p align="center"><sub><b>🧩 Popup</b> — capturas da aba, nome, destino e fila em segundo plano</sub></p>
     </td>
-    <td width="43%" valign="top">
-      <img src="docs/screenshots/popup.png" alt="Popup da extensão do Chrome com o audio.m3u8 capturado e o botão Baixar este áudio" width="100%">
-      <p align="center"><sub><b>🧩 Extensão Chrome</b> — captura o <code>audio.m3u8</code> da aba e envia ao app</sub></p>
+    <td width="58%" valign="top">
+      <img src="docs/screenshots/options.png" alt="Página de configurações da extensão com pasta local, Google Drive, preferências e histórico" width="100%">
+      <p align="center"><sub><b>⚙️ Configurações</b> — pasta local, Google Drive, preferências, histórico e o passo a passo do Google Cloud</sub></p>
     </td>
   </tr>
 </table>
 
-> 🖼️ As imagens acima são capturas reais do app e do popup, com dados de exemplo.
+> 🖼️ As imagens acima são capturas reais da extensão v2, com dados de exemplo.
 
 ---
 
@@ -47,16 +51,17 @@
 
 | | | |
 |:---:|:---:|:---:|
-| **🎧 Só o áudio**<br>Ignora `video.m3u8` e baixa apenas a faixa de áudio. Uma aula de 1h31 vira um arquivo de ~84 MB, não um vídeo pesado. | **🧩 Captura automática**<br>A extensão observa as requisições de todas as abas e iframes e encontra o `audio.m3u8` sozinha, sem F12. | **🔒 Sem DRM**<br>Só usa o que o seu próprio navegador já recebe para tocar a aula. Não contorna proteções nem lê cookies. |
-| **⚡ Download esperto**<br>Detecta o `audio.m4s` único com faixas de bytes contíguas e baixa o arquivo direto, pelo caminho mais rápido. | **🧵 Segmentos em paralelo**<br>Se a playlist tiver pedaços separados, baixa em paralelo e junta tudo na ordem certa. | **💾 Salva onde quiser**<br>Nome personalizado, pasta escolhida no app e sufixo incremental se o arquivo já existir. |
-| **📊 Progresso e cancelar**<br>Barra de progresso, porcentagem, velocidade, tamanho e log do que está acontecendo. | **🪟 App em Tkinter**<br>Janela nativa no Windows, sem navegador e sem instalar nada além de Python + `requests`. | **🧪 Testado no Chrome real**<br>Fluxo validado de ponta a ponta: captura, popup, envio local e salvamento em `.m4a`. |
+| **🎧 Só o áudio**<br>Ignora `video.m3u8` e baixa apenas a faixa de áudio. Uma aula de 1h31 vira um arquivo de ~84 MB, não um vídeo pesado. | **🧩 Extensão autônoma**<br>Captura, baixa, verifica e salva sem app local, sem Python e sem `ffmpeg`. O app local vira opcional/legado. | **💻 Computador**<br>Salva direto na pasta que você escolheu, pelo File System Access API — sem passar por Downloads. |
+| **☁️ Google Drive**<br>Upload resumable em pedaços de 8 MB, direto do navegador para a sua conta. Não precisa do Google Drive para Desktop. | **🧵 Fila em segundo plano**<br>Fechar o popup não interrompe nada. A fila roda em um documento offscreen, com progresso no ícone e notificações. | **🔄 Retomada de verdade**<br>Fechou o Chrome no meio? Ao reabrir, o download continua do ponto exato com o temporário do OPFS e checkpoints. |
+| **🛡️ Integridade verificada**<br>Antes de entregar, confere se o arquivo é fMP4/MPEG-TS válido e se o tamanho bate com o esperado. | **📁 Organização automática**<br>Nome vindo do título da aula, histórico dos últimos 100 arquivos e subpasta por mês (`AAAA-MM`) opcional. | **🔁 Nome único e deduplicação**<br>Se já existe `Aula.m4a`, o novo vira `Aula (2).m4a`, `Aula (3).m4a`… sem sobrescrever nem duplicar. |
+| **🔐 Sem DRM**<br>Só usa o que o seu próprio navegador já recebe para tocar a aula. Não contorna proteções nem lê cookies. | **🧪 Testado no Chrome real**<br>30 testes unitários em Node e 17 verificações de ponta a ponta no Chrome 159 com servidores simulados. | **⚖️ OAuth transparente**<br>O Drive usa o **seu** projeto do Google Cloud, com Client ID e Secret guardados só neste navegador. |
 
 ---
 
 ## 🧭 Como funciona
 
 <p align="center">
-  <img src="docs/architecture.svg" alt="Diagrama: player da aula → extensão do Chrome → app local → Aula.m4a" width="100%">
+  <img src="docs/architecture.svg" alt="Diagrama: player da aula → extensão + fila → download em segundo plano no OPFS → pasta do computador ou Google Drive" width="100%">
 </p>
 
 <details>
@@ -65,29 +70,50 @@
 <br>
 
 ```mermaid
-%%{init: {"theme": "base", "themeVariables": {"primaryColor": "#FFF1E6", "primaryTextColor": "#0F172A", "primaryBorderColor": "#FB923C", "lineColor": "#6366F1", "actorBkg": "#EEF2FF", "actorBorder": "#6366F1", "actorTextColor": "#0F172A", "signalColor": "#6366F1", "signalTextColor": "#334155", "noteBkgColor": "#FEF3C7", "noteBorderColor": "#F59E0B", "noteTextColor": "#78350F"}} }%%
+%%{init: {"theme": "base", "themeVariables": {"primaryColor": "#F5F3FF", "primaryTextColor": "#0F172A", "primaryBorderColor": "#8B5CF6", "lineColor": "#6366F1", "actorBkg": "#EEF2FF", "actorBorder": "#6366F1", "actorTextColor": "#0F172A", "signalColor": "#6366F1", "signalTextColor": "#334155", "noteBkgColor": "#FEF3C7", "noteBorderColor": "#F59E0B", "noteTextColor": "#78350F"}} }%%
 sequenceDiagram
     autonumber
     actor U as 👤 Você
     participant P as 🎬 Player da aula
-    participant E as 🧩 Extensão Chrome
-    participant A as 🐍 App local
+    participant SW as 🧩 Service worker
+    participant O as ⚙️ Offscreen
     participant C as ☁️ CDN Panda
-    participant D as 💾 Disco
+    participant T as 🗄️ OPFS (temporário)
+    participant D as 💾 Destino
 
-    P->>E: solicita audio.m3u8 (webRequest)
-    Note over E: guarda a URL por aba
-    U->>E: clica em "Baixar este áudio"
-    E->>A: POST /download (url + nome)
-    A->>C: GET audio.m3u8
-    C-->>A: playlist + init + segmentos
-    A->>C: GET audio.m4s (streaming / byte ranges)
-    C-->>A: bytes do áudio
-    A->>D: grava Aula.m4a
-    A-->>U: progresso, velocidade e "Pronto!"
+    P->>SW: solicita audio.m3u8 (webRequest)
+    Note over SW: guarda a URL por aba (ignora video.m3u8)
+    U->>SW: "Baixar este áudio" (nome + destino)
+    SW->>O: start-job (fila sequencial)
+    O->>C: GET playlist + init + segmentos
+    C-->>O: bytes do áudio (por chunks/segmentos)
+    O->>T: grava panda-job.part + checkpoint
+    O-->>SW: progresso, checkpoint, log
+    SW-->>U: barra no popup, badge e notificações
+    O->>O: verifica fMP4/MPEG-TS e tamanho
+    alt Computador
+        O->>D: grava na pasta escolhida (nome único)
+    else Google Drive
+        O->>D: upload resumable 8 MB (pasta + nome único)
+    end
+    O-->>SW: done (resultado)
+    SW->>T: remove o temporário
+    SW-->>U: "Pronto!" + histórico e link do Drive
 ```
 
 </details>
+
+### 🧱 Peças por dentro
+
+| Peça | Arquivo | Responsabilidade |
+|:---|:---|:---|
+| 🧩 **Service worker** | `extension/background.js` | Observa `.m3u8` por aba, mantém a fila, cria o offscreen, guarda configurações/histórico, cuida do OAuth e das notificações. |
+| ⚙️ **Offscreen** | `extension/offscreen.js` | Executa o trabalho pesado: baixa o HLS para o OPFS, verifica e entrega no computador ou no Google Drive. |
+| 🎼 **HLS próprio** | `extension/lib/hls.js` | Parser de playlists mestre/mídia, `EXT-X-MAP`, `EXT-X-BYTERANGE`, AES-128, retomada por Range e tratamento de 416/503. |
+| 🛡️ **Verificação** | `extension/lib/verify.js` | Confere assinatura fMP4/MPEG-TS e tamanho antes de entregar o arquivo. |
+| ☁️ **OAuth + Drive** | `extension/lib/oauth.js`, `extension/lib/drive.js` | Authorization Code + PKCE + refresh token, pastas, deduplicação por nome e upload resumable. |
+| 💾 **Pasta local** | `extension/lib/idb.js` | Guarda o handle da pasta escolhida no IndexedDB e consulta a permissão. |
+| 🎛️ **Telas** | `extension/popup.*`, `extension/options.*` | Popup da fila e capturas; página de configurações com Google Cloud passo a passo e histórico. |
 
 ---
 
@@ -97,69 +123,105 @@ sequenceDiagram
 
 | Requisito | Versão / observação |
 |:---|:---|
-| 🪟 **Windows** | 10 ou 11 |
-| 🐍 **Python** | 3.10+ (testado no 3.13) com Tkinter — vem no instalador oficial do Windows |
-| 📦 **`requests`** | `pip install requests` |
-| 🌐 **Google Chrome** | versão atual com suporte a Manifest V3 |
+| 🌐 **Google Chrome** | 116 ou superior (desktop, Windows/macOS/Linux) |
+| 📦 **Node.js** | 22+ apenas para rodar os testes (não é necessário para usar a extensão) |
+| ☁️ **Google Cloud** | Opcional — só se você quiser salvar no Google Drive |
 
-### 1️⃣ App local
-
-```powershell
-cd panda-audio
-pip install requests
-python panda_audio.py
-```
-
-Ou dê dois cliques em **`Baixar audio Panda.bat`**. O app abre a janela e já sobe o servidor local em `http://127.0.0.1:8765` (se a porta estiver ocupada, tenta 8766–8769).
-
-> 💡 **Dica:** crie um atalho na Área de Trabalho apontando para `pythonw.exe "panda_audio.py"` para abrir sem janela de console.
-
-### 2️⃣ Extensão do Chrome
+### 1️⃣ Carregar a extensão (uma única vez)
 
 1. Abra o Chrome e digite `chrome://extensions` na barra de endereços.
 2. Ative o **Modo do desenvolvedor** (canto superior direito).
 3. Clique em **Carregar sem compactação**.
 4. Selecione a pasta **`extension`** dentro de `panda-audio`.
-5. Clique no ícone de peça de quebra-cabeça e fixe o **Baixar Áudio Panda** na barra.
+5. Fixe o ícone na barra: clique no ícone de peça de quebra-cabeça e no alfinete ao lado de **Baixar Áudio Panda**.
 
-> ℹ️ A extensão roda direto da pasta `extension` (não está publicada na Chrome Web Store), então esse carregamento é manual e feito **uma única vez**.
+> ℹ️ A extensão roda direto da pasta `extension` (não está publicada na Chrome Web Store), então esse carregamento é manual. O ID é fixo no manifest via `key`, então **é sempre o mesmo** em qualquer computador.
+
+### 2️⃣ Escolher a pasta do computador
+
+1. Abra as **Configurações** da extensão (botão de engrenagem no popup ou `chrome://extensions` → *Detalhes* → *Opções*).
+2. Na seção **Pasta deste computador**, clique em **Escolher pasta**.
+3. Crie ou selecione uma subpasta, por exemplo `Panda Audio` (o Chrome não deixa escolher Downloads, Documentos ou a Área de Trabalho diretamente).
+4. Pronto: a extensão grava direto nessa pasta, sem passar por Downloads.
+
+> 🔐 O Chrome pode pedir para confirmar o acesso depois de reiniciar. Nesse caso, clique em **Reautorizar pasta** nas configurações.
+
+### 3️⃣ Conectar o Google Drive (opcional)
+
+O Google Drive usa um cliente OAuth **criado por você**, de graça, no seu próprio projeto do Google Cloud. O guia completo com atalhos e o que clicar está em **[docs/google-cloud.md](docs/google-cloud.md)**. Resumo:
+
+| Passo | O que fazer |
+|:---:|:---|
+| 1 | Crie um projeto em [console.cloud.google.com/projectcreate](https://console.cloud.google.com/projectcreate) (ex.: *Panda Audio*). |
+| 2 | Ative a **Google Drive API** em *APIs e serviços → Biblioteca*. |
+| 3 | Configure a **tela de consentimento** (tipo *Externo*, seu e-mail em *Usuários de teste* ou publique em *Produção*). |
+| 4 | Crie um **ID do cliente OAuth → Aplicativo Web** com o URI de redirecionamento exato:<br>`https://pngbimafmmegopplhofnejnfenngojcm.chromiumapp.org/oauth2` |
+| 5 | Cole o **Client ID** e o **Client Secret** em *Configurações → Google Drive*, clique em **Salvar credenciais** e depois em **Conectar Google Drive**. |
+
+> 🆔 **ID fixo da extensão:** `pngbimafmmegopplhofnejnfenngojcm`<br>
+> 🔗 **Redirect URI exato:** `https://pngbimafmmegopplhofnejnfenngojcm.chromiumapp.org/oauth2`<br>
+> 📋 O botão **Copiar** ao lado do endereço nas configurações copia esse URI para você.
 
 ---
 
 ## 🎮 Como usar
 
-### ⚡ Jeito rápido (com a extensão)
+### ⚡ Jeito rápido
 
-1. Abra o app **Baixar audio Panda** e deixe-o aberto.
-2. Abra a aula no Chrome e **dê play**.
-3. Clique no ícone da extensão — o status deve mostrar **App conectado**.
-4. (Opcional) digite o nome do arquivo e clique em **Baixar este áudio**.
-5. O app baixa só o áudio e salva em `Downloads\Panda Audio` (ou na pasta que você escolher no app).
+1. Abra a aula no Chrome e **dê play** (a extensão só captura depois de instalada/recarregada; se a aula já estava tocando, recarregue).
+2. Clique no ícone do **Baixar Áudio Panda**.
+3. O popup mostra as capturas da aba — o cartão verde **ÁUDIO ENCONTRADO** é o `audio.m3u8`.
+4. (Opcional) edite o **nome do arquivo** ou troque o destino entre **Computador** e **Google Drive**.
+5. Clique em **Baixar este áudio**. Pode fechar o popup: o download continua em segundo plano na fila.
+6. Acompanhe pelo badge no ícone, pelas notificações ou reabrindo o popup. No fim, use **Abrir no Drive ↗** ou consulte o **Histórico**.
 
-### 🟢 Entendendo os cartões da extensão
+### 🟢 Entendendo os cartões
 
 | Cartão | O que é | O que fazer |
 |:---|:---|:---|
-| 🟢 **ÁUDIO ENCONTRADO** | O `audio.m3u8` da aula — é a lista real dos pedaços do áudio. | Clique em **Baixar este áudio**. É o cartão certo! |
-| 🟠 **PLAYLIST MESTRE** | O índice da aula: lista qualidades e faixas disponíveis, mas não contém o áudio em si. | É só um reserva. O app também sabe seguir até a faixa de áudio, mas prefira o cartão verde. |
+| 🟢 **ÁUDIO ENCONTRADO** | O `audio.m3u8` da aula — a lista real dos pedaços do áudio. | Clique em **Baixar este áudio**. É o cartão certo! |
+| 🟣 **PLAYLIST MESTRE** | O índice da aula: lista qualidades e faixas, mas não contém o áudio em si. | É só uma reserva. O downloader também segue até a faixa de áudio, mas prefira o cartão verde. |
 
-### 🛟 Fallback manual (sem a extensão)
+### 🔁 Fila, retomada e verificação
 
-1. Abra a aula no navegador.
-2. Abra o **F12** → aba **Network** → filtre por `audio.m3u8`.
-3. Dê play (ou recarregue a página) até aparecer `audio.m3u8`.
-4. Clique com o botão direito em `audio.m3u8` → **Copy** → **Copy URL**.
-5. Abra o app, cole a URL, escolha a pasta e o nome e clique em **Baixar áudio**.
+| Situação | O que acontece |
+|:---|:---|
+| 🧵 **Vários downloads** | Entram em uma fila sequencial em segundo plano (1 por vez). O popup mostra cada item com progresso, fase e botões. |
+| 🪟 **Fechou o popup** | Nada muda: o offscreen continua baixando e o badge no ícone mostra a porcentagem. |
+| 💥 **Fechou o Chrome** | O download para, mas o temporário fica no OPFS junto com o checkpoint. Ao reabrir o Chrome, a extensão retoma de onde parou (Range no computador ou sessão resumable no Drive). |
+| 🛑 **Cancelar** | Interrompe o item, remove o temporário do OPFS e libera a fila. |
+| 🛡️ **Verificação** | Antes de entregar, confere a assinatura fMP4/MPEG-TS e o tamanho do arquivo. Se algo não bate, mostra erro e permite **Tentar de novo**. |
+| 🔁 **Tentar de novo** | Recoloca um item com erro no fim da fila mantendo o checkpoint, quando houver. |
+| 🕘 **Histórico** | Guarda os últimos 100 áudios salvos com nome, tamanho, pasta, data e link do Drive. |
 
-Também há o botão **Copiar URL** em cada cartão da extensão, para quem preferir colar no app manualmente.
+---
 
-> ⏳ **A URL expira depois de um tempo.** Se o app mostrar erro 403 ou “O arquivo saiu vazio”, volte à aula, capture a URL de novo e tente outra vez.
+## 🎯 Dois destinos
+
+| | 💻 Computador | ☁️ Google Drive |
+|:---|:---|:---|
+| **Como salva** | File System Access API na pasta escolhida (handle no IndexedDB) | Google Drive API v3 com upload resumable em pedaços de 8 MB |
+| **Onde cai** | Direto na pasta escolhida (ex.: `Panda Audio`) | Pasta `Panda Audio` na raiz do Drive, ou qualquer pasta existente no escopo `drive` |
+| **Nome repetido** | `Aula (2).m4a`, `Aula (3).m4a`… | `Aula (2).m4a`, `Aula (3).m4a`… (deduplicação por nome na pasta) |
+| **Subpasta por mês** | Opcional (`AAAA-MM`) | Opcional (`AAAA-MM`) |
+| **Retomada** | Requisições `Range` a partir do tamanho do temporário no OPFS | Sessão resumable retomada pelo offset do checkpoint |
+| **Precisa de internet?** | Só para baixar o áudio | Sim, para baixar e enviar |
+| **Configuração** | Escolher uma pasta | Cliente OAuth no Google Cloud + conectar a conta |
+
+### 🔐 Escopos do Google Drive
+
+| Escopo | O que permite | Quando usar |
+|:---|:---|:---|
+| `drive.file` **(padrão)** | A extensão só enxerga arquivos e pastas que ela mesma criou. Cria a pasta `Panda Audio` sozinha. | Recomendado: aviso mais simples do Google e menos acesso. |
+| `drive` | Acesso ao Drive inteiro, incluindo **escolher uma pasta que já existe**. | Se você já tem uma pasta organizada e quer salvar nela. |
+
+> 🔄 Trocar o escopo desconecta a conta e pede para conectar de novo, porque o Google emite o token com o escopo escolhido na autorização.
 
 ---
 
 ## 🧠 Por dentro do downloader
 
-O app não usa `ffmpeg` nem bibliotecas de HLS: o parser e o download são próprios.
+O downloader é 100% próprio, em JavaScript, e roda dentro do Chrome: sem `ffmpeg`, sem bibliotecas de HLS e sem app local.
 
 | ⏱️ Duração de exemplo | 🧩 Segmentos | 📦 Tamanho do áudio | 🔐 Criptografia |
 |:---:|:---:|:---:|:---:|
@@ -168,25 +230,39 @@ O app não usa `ffmpeg` nem bibliotecas de HLS: o parser e o download são próp
 <sub>Valores reais medidos em uma aula do curso — apenas o áudio, o vídeo não é baixado.</sub>
 
 - 🎼 **Playlists HLS:** lê playlists mestre e escolhe a faixa de áudio; lê playlists de mídia com `#EXT-X-MAP` e `#EXT-X-BYTERANGE`.
-- ⚡ **Caminho rápido:** quando o áudio é um `audio.m4s` único com faixas de bytes contíguas, baixa o arquivo inteiro direto.
-- 🧵 **Fallback:** se houver segmentos separados, baixa em paralelo e junta na ordem.
-- 🔐 **AES-128 opcional:** suporta segmentos criptografados se o pacote `cryptography` estiver instalado.
+- ⚡ **Caminho rápido:** quando o áudio é um `audio.m4s` único com faixas de bytes contíguas, baixa o arquivo inteiro direto, em partes, com retomada por `Range`.
+- 🧵 **Fallback:** se houver segmentos separados, baixa em paralelo, junta na ordem e retoma pelos que faltam.
+- 🔐 **AES-128 opcional:** usa WebCrypto para segmentos criptografados.
 - 📦 **Saída `.m4a`:** MP4 fragmentado, pronto para VLC, Android e iPhone.
-- 🛡️ **Local por padrão:** o app só escuta em `127.0.0.1` e recusa pedidos de origens que não sejam a extensão do Chrome.
+- 🗄️ **Temporário no OPFS:** o arquivo em andamento fica no armazenamento privado da extensão (`panda-<job>.part`) e é removido no fim, no cancelamento ou ao limpar.
+- 🛡️ **Local por padrão:** nada sai do seu navegador além do que você autoriza (a Google Drive API, quando conectado).
 
 ### 📁 Estrutura do projeto
 
 ```text
 panda-audio/
-├── panda_audio.py            # app Tkinter + downloader HLS + servidor local
-├── Baixar audio Panda.bat    # inicialização rápida no Windows
-├── extension/
-│   ├── manifest.json         # Manifest V3
-│   ├── background.js         # observa requisições e guarda o audio.m3u8
+├── extension/                 # 🧩 Extensão Chrome autônoma (v2.0)
+│   ├── manifest.json          # Manifest V3, ID fixo via key, permissões
+│   ├── background.js          # service worker: captura, fila, OAuth, notificações
+│   ├── offscreen.html / .js   # download HLS + verificação + entrega
 │   ├── popup.html / .css / .js
-│   ├── icons/                # ícones 16, 48 e 128 px
-│   └── README.md             # guia detalhado da extensão
-├── docs/                     # banner, diagrama e capturas de tela
+│   ├── options.html / .css / .js
+│   ├── lib/                   # util, store, idb, hls, verify, oauth, drive
+│   ├── icons/                 # ícones 16, 48 e 128 px
+│   └── README.md              # guia detalhado da extensão
+├── tests/
+│   ├── hls.test.mjs           # testes unitários do HLS
+│   ├── drive.test.mjs         # testes unitários do Drive/OAuth
+│   ├── helpers/mock-drive.mjs # servidor simulado da Drive API
+│   └── e2e/extension.e2e.mjs  # teste de ponta a ponta no Chrome real
+├── docs/
+│   ├── banner.svg             # banner do projeto
+│   ├── architecture.svg       # diagrama da arquitetura v2
+│   ├── google-cloud.md        # guia visual do Google Drive
+│   └── screenshots/           # capturas reais (popup, opções, app legado)
+├── panda_audio.py             # 🐍 app local (legado/opcional) + CLI
+├── Baixar audio Panda.bat     # atalho do app local (Windows)
+├── package.json               # scripts de teste
 ├── CHANGELOG.md
 ├── LICENSE
 └── README.md
@@ -194,7 +270,44 @@ panda-audio/
 
 ---
 
-## 🛠️ Linha de comando (opcional)
+## 🧪 Testes
+
+Os testes usam apenas o Node 22+ (sem dependências externas) e o Chrome instalado para o e2e.
+
+```powershell
+npm test            # 30 testes unitários (HLS, AES-128, retomada, Drive, OAuth)
+npm run test:e2e    # 17 verificações no Chrome real com CDNs e Drive simulados
+```
+
+O e2e carrega a extensão de verdade no Chrome (headless), sobe servidores locais que imitam o HLS e a Drive API e valida: ID/redirect fixos, opções, captura por aba (ignorando vídeo), download local por byte range com hash SHA-256, nome único `(2)`, queda → retomada via checkpoint, cancelamento removendo o temporário, Drive com refresh token, pasta, upload e dedupe, subpasta por mês, token revogado e as interfaces do popup e das opções.
+
+> ℹ️ O único passo não automatizado é o login real no Google, que depende do seu consentimento. O fluxo OAuth (authorization code + PKCE + refresh token) é validado com um servidor local que imita o Google.
+
+---
+
+## 🐍 App local (legado, opcional)
+
+A partir da v2.0 a extensão não precisa mais do app local. Os arquivos continuam no repositório como opção para quem preferir a janela Tkinter ou a linha de comando.
+
+<details>
+<summary><b>Ver instruções e captura do app local</b></summary>
+
+<br>
+
+<p align="center">
+  <img src="docs/screenshots/app.png" alt="Janela do app local Baixar Áudio Panda mostrando um download em andamento" width="70%">
+</p>
+
+**Requisitos:** Windows 10/11, Python 3.10+ com Tkinter e `requests`.
+
+```powershell
+pip install requests
+python panda_audio.py
+```
+
+Ou dê dois cliques em **`Baixar audio Panda.bat`**. O app sobe um servidor local em `http://127.0.0.1:8765` (portas 8766–8769 como reserva).
+
+**Linha de comando:**
 
 ```powershell
 python panda_audio.py --url "https://.../audio.m3u8" --out "C:\Users\SeuUsuario\Downloads" --name Aula01
@@ -202,6 +315,8 @@ python panda_audio.py --url "https://.../audio.m3u8" --info
 ```
 
 O `--info` mostra duração, número de segmentos, tamanho estimado e se há criptografia, sem baixar nada.
+
+</details>
 
 ---
 
@@ -211,7 +326,19 @@ O `--info` mostra duração, número de segmentos, tamanho estimado e se há cri
 |:---:|:---|:---|
 | ✅ | **Fase 1 — App local** | Janela Tkinter, parser HLS próprio, download rápido por byte range, fallback por segmentos e CLI. |
 | ✅ | **Fase 2 — Extensão Chrome** | Captura automática do `audio.m3u8` em qualquer aba/iframe, popup com capturas, botão de baixar e cópia de URL, integração com o app via `127.0.0.1`. |
-| 🚧 | **Fase 3 — Extensão autônoma** | Baixar e salvar direto pela extensão (escolher pasta, progresso e cancelamento no popup), sem precisar manter o app aberto. |
+| ✅ | **Fase 3 — Extensão autônoma (v2.0)** | Download e gravação pela própria extensão com offscreen + OPFS: pasta local ou Google Drive, fila em segundo plano, notificações, nome automático, histórico, deduplicação, retomada e verificação de integridade. |
+
+---
+
+## 🩺 Problemas comuns
+
+| Sintoma | O que fazer |
+|:---|:---|
+| **“Nada capturado nesta aba ainda”** | Recarregue a página da aula e dê play. Se o player demorar a carregar o `audio.m3u8`, espere e clique em **Atualizar** no popup. |
+| **Erro 403 / URL expirada** | A URL do `audio.m3u8` expira depois de um tempo. Volte à aula, dê play e capture de novo. |
+| **“Reautorizar pasta”** | O Chrome pediu confirmação de acesso após reiniciar. Abra as configurações e clique em **Reautorizar pasta**. |
+| **Drive desconectado sozinho** | No modo *Teste* do Google Cloud o token expira em ~7 dias. Clique em **Conectar Google Drive** de novo ou publique o app em *Produção* (veja [docs/google-cloud.md](docs/google-cloud.md)). |
+| **Falha no upload do Drive** | Verifique a internet e se a pasta ainda existe na conta. Use **Tentar de novo** no popup: o upload retoma da sessão salva. |
 
 ---
 
@@ -219,7 +346,7 @@ O `--info` mostra duração, número de segmentos, tamanho estimado e se há cri
 
 > 🔐 **Uso pessoal.** Baixe apenas conteúdos que você tem direito de acessar e ouça no seu próprio ritmo. Não redistribua as aulas.
 >
-> 🚫 **O que este projeto não faz:** não contorna DRM, não acessa conteúdo pago sem permissão, não lê cookies e não envia nada para servidores externos — tudo roda no seu computador.
+> 🚫 **O que este projeto não faz:** não contorna DRM, não acessa conteúdo pago sem permissão, não lê cookies e não envia nada para servidores externos — a única chamada externa opcional é a Google Drive API, autorizada por você. Tudo roda no seu Chrome.
 
 ---
 

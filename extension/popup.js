@@ -1,233 +1,654 @@
-// Popup da extensão: mostra o audio.m3u8 capturado na aba ativa e manda
-// o pedido para o app local (http://127.0.0.1:8765).
+// Popup: mostra o áudio capturado na aba, escolhe nome/destino, enfileira o
+// download e acompanha a fila. O trabalho pesado fica no service worker/offscreen.
 
-const HELPER_PORTS = [8765, 8766, 8767, 8768, 8769];
-let helperPort = null;
-let activeTabId = null;
-let checking = false;
+import {
+  formatBytes,
+  formatDate,
+  prettyUrl,
+  sanitizeName,
+  titleToName,
+  errorMessage,
+} from "./lib/util.js";
+import { saveLocalDir, queryLocalDirPermission } from "./lib/idb.js";
+
+// ---------------------------------------------------------------------------
+// DOM helpers (sem innerHTML com dados da página: tudo vira nó de texto)
+// ---------------------------------------------------------------------------
+
+function h(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs || {})) {
+    if (value === undefined || value === null || value === false) continue;
+    if (key === "class") node.className = value;
+    else if (key === "text") node.textContent = value;
+    else if (key === "dataset") Object.assign(node.dataset, value);
+    else if (value === true) node.setAttribute(key, "");
+    else node.setAttribute(key, String(value));
+  }
+  for (const child of children.flat(Infinity)) {
+    if (child === undefined || child === null || child === false) continue;
+    node.append(child instanceof Node ? child : document.createTextNode(String(child)));
+  }
+  return node;
+}
 
 const $ = (id) => document.getElementById(id);
 
-async function getActiveTab() {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  return tab || null;
+const els = {
+  versionLine: $("versionLine"),
+  tabHost: $("tabHost"),
+  empty: $("empty"),
+  captures: $("captures"),
+  name: $("name"),
+  destLocal: $("destLocal"),
+  destDrive: $("destDrive"),
+  destInfo: $("destInfo"),
+  jobs: $("jobs"),
+  clearFinished: $("clearFinished"),
+  refreshBtn: $("refreshBtn"),
+  optionsBtn: $("optionsBtn"),
+  toast: $("toast"),
+};
+
+// ---------------------------------------------------------------------------
+// Estado local
+// ---------------------------------------------------------------------------
+
+let state = null;
+let localDir = { handle: null, state: "missing" };
+let nameEdited = false;
+let picking = false;
+let refreshing = false;
+let captureSig = "";
+let jobsSig = "";
+let toastTimer = null;
+
+async function bg(message) {
+  try {
+    return await chrome.runtime.sendMessage(message);
+  } catch (error) {
+    return { ok: false, error: errorMessage(error) };
+  }
 }
 
-async function pingPort(port) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 700);
-  try {
-    const res = await fetch(`http://127.0.0.1:${port}/ping`, {
-      method: "GET",
-      cache: "no-store",
-      signal: controller.signal,
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
-    return data && data.app === "panda-audio" ? port : null;
-  } catch (e) {
+function showToast(message, isError = false, ms = 3000) {
+  if (!message) return;
+  els.toast.textContent = message;
+  els.toast.className = `toast show ${isError ? "err" : "ok"}`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    els.toast.className = "toast";
+  }, ms);
+}
+
+function openOptions() {
+  chrome.runtime.openOptionsPage();
+  window.close();
+}
+
+// ---------------------------------------------------------------------------
+// Pasta local (File System Access API)
+// ---------------------------------------------------------------------------
+
+async function chooseFolder() {
+  if (picking) return null;
+  if (typeof window.showDirectoryPicker !== "function") {
+    showToast("Este navegador não permite escolher uma pasta. Use o Chrome ou o Edge atualizados.", true, 5000);
     return null;
+  }
+  picking = true;
+  try {
+    let handle;
+    try {
+      handle = await window.showDirectoryPicker({ id: "panda-audio-pasta", mode: "readwrite" });
+    } catch (error) {
+      if (error && error.name === "AbortError") return null;
+      if (error && (error.name === "SecurityError" || error.name === "NotAllowedError")) {
+        showToast(
+          "O Chrome não deixa escolher Downloads, Documentos ou Área de Trabalho diretamente. Escolha ou crie uma subpasta, como \"Panda Audio\".",
+          true,
+          6500
+        );
+      } else {
+        showToast(`Não consegui abrir o seletor de pasta: ${errorMessage(error)}`, true, 5000);
+      }
+      return null;
+    }
+
+    try {
+      await saveLocalDir(handle);
+    } catch (error) {
+      showToast(`Não consegui guardar a pasta escolhida: ${errorMessage(error)}`, true, 5000);
+      return null;
+    }
+
+    const res = await bg({ type: "save-settings", patch: { localFolderName: handle.name } });
+    if (state) state.settings.localFolderName = handle.name;
+    localDir = { handle, state: "granted" };
+    if (res && !res.ok) showToast(res.error || "Não consegui salvar a configuração da pasta.", true, 5000);
+    else showToast(`Pasta escolhida: ${handle.name}`, false, 2500);
+    renderDestination();
+    return handle;
   } finally {
-    clearTimeout(timer);
+    picking = false;
   }
 }
 
-async function checkHelper() {
-  if (checking) return;
-  checking = true;
+async function reauthorizeFolder() {
+  const handle = localDir.handle;
+  if (!handle) return false;
   try {
-    const results = await Promise.all(HELPER_PORTS.map(pingPort));
-    helperPort = results.find((p) => p !== null) ?? null;
-  } finally {
-    checking = false;
+    const permission = await handle.requestPermission({ mode: "readwrite" });
+    if (permission === "granted") {
+      localDir = { handle, state: "granted" };
+      renderDestination();
+      return true;
+    }
+  } catch (error) {
+    // cai no aviso abaixo
   }
+  showToast("O Chrome não autorizou a pasta. Tente de novo ou escolha outra pasta.", true, 4500);
+  return false;
+}
 
-  const el = $("helperStatus");
-  if (helperPort) {
-    el.textContent = "App conectado";
-    el.className = "status on";
+async function ensureLocalReady() {
+  const label = (state && state.settings.localFolderName) || (localDir.handle && localDir.handle.name) || "";
+  if (!localDir.handle || !label) {
+    const handle = await chooseFolder();
+    return !!handle;
+  }
+  if (localDir.state !== "granted") {
+    return reauthorizeFolder();
+  }
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Ações de download
+// ---------------------------------------------------------------------------
+
+async function startDownload(capture) {
+  if (!state || !capture) return;
+  const settings = state.settings;
+  const destination = settings.defaultDestination === "drive" ? "drive" : "local";
+
+  if (destination === "local") {
+    const ready = await ensureLocalReady();
+    if (!ready) return;
   } else {
-    el.textContent = "App fechado";
-    el.className = "status off";
-  }
-}
-
-function prettyUrl(url) {
-  try {
-    const u = new URL(url);
-    const parts = u.pathname.split("/").filter(Boolean);
-    const tail = parts.slice(-2).join("/");
-    return `${u.host}/${tail}`;
-  } catch (e) {
-    return url;
-  }
-}
-
-function formatTime(ts) {
-  try {
-    return new Date(ts).toLocaleTimeString("pt-BR", {
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-    });
-  } catch (e) {
-    return "";
-  }
-}
-
-function render(captures) {
-  const list = $("list");
-  const empty = $("empty");
-  list.textContent = "";
-
-  const items = captures
-    .filter((c) => c && (c.kind === "audio" || c.kind === "master"))
-    .slice()
-    .sort((a, b) => b.ts - a.ts)
-    .slice(0, 6);
-
-  if (items.length === 0) {
-    empty.style.display = "block";
-    return;
-  }
-  empty.style.display = "none";
-
-  for (const c of items) {
-    const card = document.createElement("div");
-    card.className = "card " + (c.kind === "audio" ? "audio" : "master");
-
-    const topline = document.createElement("div");
-    topline.className = "topline";
-
-    const badge = document.createElement("span");
-    badge.className = "badge";
-    badge.textContent = c.kind === "audio" ? "ÁUDIO ENCONTRADO" : "PLAYLIST MESTRE";
-
-    const time = document.createElement("span");
-    time.className = "time";
-    time.textContent = formatTime(c.ts);
-
-    topline.append(badge, time);
-
-    const url = document.createElement("div");
-    url.className = "url";
-    url.textContent = prettyUrl(c.url);
-    url.title = c.url;
-
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.textContent = c.kind === "audio" ? "Baixar este áudio" : "Baixar áudio desta playlist";
-    btn.addEventListener("click", () => sendDownload(c.url, btn));
-
-    const copy = document.createElement("button");
-    copy.type = "button";
-    copy.className = "copy";
-    copy.textContent = "Copiar URL";
-    copy.addEventListener("click", () => copyUrl(c.url));
-
-    const row = document.createElement("div");
-    row.className = "card-actions";
-    row.append(btn, copy);
-
-    card.append(topline, url, row);
-    list.append(card);
-  }
-}
-
-async function loadCaptures() {
-  const tab = await getActiveTab();
-  activeTabId = tab ? tab.id : null;
-  if (activeTabId === null || activeTabId === undefined) {
-    render([]);
-    return;
-  }
-
-  const key = "tab_" + activeTabId;
-  try {
-    const data = await chrome.storage.session.get(key);
-    const captures = (data[key] && data[key].captures) || [];
-    render(captures);
-  } catch (e) {
-    render([]);
-  }
-}
-
-async function copyUrl(url) {
-  const toast = $("toast");
-  toast.textContent = "";
-  toast.className = "toast";
-  try {
-    await navigator.clipboard.writeText(url);
-    toast.textContent = "URL copiada.";
-  } catch (e) {
-    toast.textContent = "Não consegui copiar. Selecione a URL na tela.";
-    toast.className = "toast err";
-  }
-}
-
-async function sendDownload(url, button) {
-  const toast = $("toast");
-  toast.textContent = "";
-  toast.className = "toast";
-
-  if (!helperPort) {
-    await checkHelper();
-  }
-  if (!helperPort) {
-    toast.textContent = "Abra o app primeiro.";
-    toast.className = "toast err";
-    return;
-  }
-
-  const name = $("name").value.trim();
-  const original = button.textContent;
-  button.disabled = true;
-  button.textContent = "Enviando...";
-
-  try {
-    let res;
-    try {
-      res = await fetch(`http://127.0.0.1:${helperPort}/download`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url, name }),
-      });
-    } catch (netErr) {
-      throw new Error("App não respondeu. Ele está aberto?");
+    const drive = state.drive || {};
+    if (!drive.configured) {
+      showToast("Configure o Google Drive nas configurações antes de salvar lá.", true, 4500);
+      return;
     }
-
-    let data = {};
-    try {
-      data = await res.json();
-    } catch (e) {
-      data = {};
+    if (!drive.connected) {
+      showToast("Conecte sua conta do Google Drive nas configurações antes de salvar lá.", true, 4500);
+      return;
     }
-
-    if (!res.ok || !data.ok) {
-      throw new Error(data.error || `O app recusou o pedido (HTTP ${res.status}).`);
-    }
-
-    toast.textContent = "Enviado! Baixando no app...";
-    button.textContent = "Enviado ✓";
-    setTimeout(() => window.close(), 1400);
-  } catch (e) {
-    button.disabled = false;
-    button.textContent = original;
-    toast.textContent = e && e.message ? e.message : "Não consegui falar com o app.";
-    toast.className = "toast err";
-    checkHelper();
   }
-}
 
-document.addEventListener("DOMContentLoaded", async () => {
-  await checkHelper();
-  await loadCaptures();
+  const typed = els.name.value.trim();
+  const fallback = (settings.autoName && state.tab && titleToName(state.tab.title)) || "Aula";
+  const name = sanitizeName(typed || fallback);
 
-  $("refresh").addEventListener("click", async () => {
-    await loadCaptures();
-    await checkHelper();
+  const res = await bg({
+    type: "start-job",
+    url: capture.url,
+    name,
+    destination,
+    tabId: state.tab ? state.tab.id : null,
+    pageUrl: state.tab ? state.tab.url : "",
   });
 
-  setInterval(loadCaptures, 1200);
-  setInterval(checkHelper, 4000);
+  if (!res || !res.ok) {
+    showToast((res && res.error) || "Não consegui iniciar o download.", true, 6500);
+    return;
+  }
+  if (res.duplicate) {
+    showToast("Esse áudio já está na fila ou sendo baixado.");
+  } else {
+    showToast(destination === "drive" ? "Enviando para a fila do Google Drive..." : "Baixando para a pasta escolhida...");
+  }
+  await refresh();
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch (error) {
+    try {
+      const area = document.createElement("textarea");
+      area.value = text;
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      const ok = document.execCommand("copy");
+      area.remove();
+      return ok;
+    } catch (err) {
+      return false;
+    }
+  }
+}
+
+async function onJobAction(action, id) {
+  const job = state && state.jobs ? state.jobs.find((item) => item.id === id) : null;
+  if (action === "cancel") {
+    await bg({ type: "cancel-job", id });
+    showToast("Cancelando o download...", false, 2000);
+    await refresh();
+    return;
+  }
+  if (action === "retry") {
+    if (job && job.code === "URL_EXPIRED") {
+      showToast("A URL expirou. Dê play na aula de novo e capture o áudio outra vez.", true, 5500);
+      return;
+    }
+    const res = await bg({ type: "retry-job", id });
+    if (!res || !res.ok) showToast((res && res.error) || "Não consegui reiniciar esse download.", true, 5000);
+    else showToast("Tentando de novo...", false, 2000);
+    await refresh();
+    return;
+  }
+  if (action === "remove") {
+    await bg({ type: "remove-job", id });
+    await refresh();
+    return;
+  }
+  if (action === "open-drive") {
+    const link = job && job.result && job.result.webViewLink;
+    if (link) chrome.tabs.create({ url: link });
+    return;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Renderização
+// ---------------------------------------------------------------------------
+
+function renderHeader() {
+  if (!state) return;
+  els.versionLine.textContent = `v${state.version} • só o áudio, sem app local`;
+  const tab = state.tab;
+  els.tabHost.textContent = tab ? (titleToName(tab.title) || prettyUrl(tab.url) || "aba atual") : "sem aba ativa";
+  els.tabHost.title = tab ? `${tab.title || ""}\n${tab.url || ""}`.trim() : "";
+}
+
+function renderName() {
+  if (!state) return;
+  const auto = state.settings.autoName && state.tab && state.tab.title ? titleToName(state.tab.title) : "";
+  if (!nameEdited) {
+    els.name.value = auto;
+    els.name.placeholder = state.settings.autoName ? "Aula" : "Digite um nome ou deixe em branco";
+  }
+}
+
+function renderCaptures() {
+  const captures = (state && state.captures) || [];
+  const tabId = state && state.tab ? state.tab.id : null;
+  const sig = JSON.stringify([tabId, captures.map((c) => [c.url, c.kind, c.ts])]);
+  if (sig === captureSig) return;
+  captureSig = sig;
+
+  els.captures.replaceChildren();
+  els.empty.hidden = captures.length > 0;
+
+  captures.forEach((capture, index) => {
+    const isMaster = capture.kind !== "audio";
+    const when = capture.ts ? new Date(capture.ts).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : "";
+    const card = h(
+      "div",
+      { class: `capture ${isMaster ? "master" : "audio"}` },
+      h(
+        "div",
+        { class: "capture-top" },
+        h("span", { class: "pill", text: isMaster ? "PLAYLIST MESTRE" : "ÁUDIO (audio.m3u8)" }),
+        h("span", { class: "time", text: when ? `capturado às ${when}` : "" })
+      ),
+      h("div", { class: "capture-url", title: capture.url, text: prettyUrl(capture.url) }),
+      h(
+        "div",
+        { class: "capture-actions" },
+        h("button", { class: "primary", type: "button", dataset: { action: "download", index }, text: "Baixar este áudio" }),
+        h("button", { class: "ghost", type: "button", dataset: { action: "copy", index }, text: "Copiar URL" })
+      )
+    );
+    if (isMaster) {
+      card.querySelector(".capture-url").title = `${capture.url}\n\nPlaylist mestre: a extensão segue sozinha até a faixa de áudio.`;
+    }
+    els.captures.append(card);
+  });
+}
+
+function renderDestination() {
+  if (!state) return;
+  const settings = state.settings;
+  const destination = settings.defaultDestination === "drive" ? "drive" : "local";
+  els.destLocal.classList.toggle("active", destination === "local");
+  els.destDrive.classList.toggle("active", destination === "drive");
+  els.destLocal.setAttribute("aria-pressed", String(destination === "local"));
+  els.destDrive.setAttribute("aria-pressed", String(destination === "drive"));
+
+  const nodes = [];
+  if (destination === "local") {
+    const label = settings.localFolderName || (localDir.handle && localDir.handle.name) || "";
+    if (!localDir.handle || !label) {
+      nodes.push(
+        h(
+          "div",
+          { class: "dest-line warn" },
+          h("span", { text: "Nenhuma pasta escolhida no computador." }),
+          h("button", { class: "mini accent", type: "button", dataset: { action: "choose-folder" }, text: "Escolher pasta" })
+        )
+      );
+    } else if (localDir.state === "granted") {
+      nodes.push(
+        h(
+          "div",
+          { class: "dest-line" },
+          h("span", {}, "Pasta: ", h("strong", { text: label })),
+          h("button", { class: "mini", type: "button", dataset: { action: "choose-folder" }, text: "Trocar" })
+        )
+      );
+    } else {
+      nodes.push(
+        h(
+          "div",
+          { class: "dest-line warn" },
+          h("span", {}, "A pasta ", h("strong", { text: label }), " precisa ser autorizada de novo."),
+          h("button", { class: "mini accent", type: "button", dataset: { action: "reauth-folder" }, text: "Reautorizar" })
+        )
+      );
+    }
+    if (settings.organizeByMonth) {
+      nodes.push(h("div", { class: "dest-line", text: "Organização por mês ativada (subpasta AAAA-MM)." }));
+    }
+  } else {
+    const drive = state.drive || {};
+    if (!drive.configured) {
+      nodes.push(
+        h(
+          "div",
+          { class: "dest-line warn" },
+          h("span", { text: "Google Drive ainda não configurado (Client ID e Client Secret)." }),
+          h("button", { class: "mini accent", type: "button", dataset: { action: "open-options" }, text: "Configurar" })
+        )
+      );
+    } else if (!drive.connected) {
+      nodes.push(
+        h(
+          "div",
+          { class: "dest-line warn" },
+          h("span", { text: "Google Drive desconectado." }),
+          h("button", { class: "mini accent", type: "button", dataset: { action: "open-options" }, text: "Conectar" })
+        )
+      );
+    } else {
+      nodes.push(
+        h(
+          "div",
+          { class: "dest-line" },
+          h("span", {}, "Pasta no Drive: ", h("strong", { text: drive.folderName || "Panda Audio" })),
+          h("button", { class: "mini", type: "button", dataset: { action: "open-options" }, text: "Trocar" })
+        )
+      );
+      if (drive.email) nodes.push(h("div", { class: "dest-line", text: `Conta: ${drive.email}` }));
+    }
+    if (settings.organizeByMonth) {
+      nodes.push(h("div", { class: "dest-line", text: "Organização por mês ativada (subpasta AAAA-MM)." }));
+    }
+  }
+  els.destInfo.replaceChildren(...nodes);
+}
+
+const STATUS_LABEL = {
+  queued: "Na fila",
+  done: "Pronto",
+  error: "Erro",
+  canceled: "Cancelado",
+};
+
+function phaseLabel(phase) {
+  switch (phase) {
+    case "download": return "Baixando";
+    case "upload": return "Enviando";
+    case "verify": return "Conferindo";
+    case "save": return "Salvando";
+    case "playlist": return "Lendo playlist";
+    default: return "Preparando";
+  }
+}
+
+function jobStatusLabel(job) {
+  if (job.status === "running") return phaseLabel(job.progress && job.progress.phase);
+  return STATUS_LABEL[job.status] || "Na fila";
+}
+
+function renderJobs() {
+  const jobs = (state && state.jobs) || [];
+  const rank = { running: 0, queued: 1, error: 2, canceled: 3, done: 4 };
+  const sorted = jobs
+    .slice()
+    .sort((a, b) => (rank[a.status] ?? 9) - (rank[b.status] ?? 9) || (b.createdAt || 0) - (a.createdAt || 0))
+    .slice(0, 8);
+
+  const sig = JSON.stringify(
+    sorted.map((j) => [
+      j.id, j.status, j.name, j.destination, j.driveFolderName || "",
+      j.progress && j.progress.phase, j.progress && j.progress.percent, j.progress && j.progress.message,
+      j.error || "", j.code || "",
+      j.result ? [j.result.name, j.result.size, j.result.folder, j.result.webViewLink] : null,
+      j.finishedAt || 0,
+    ])
+  );
+
+  els.clearFinished.disabled = !jobs.some((j) => j.status !== "queued" && j.status !== "running");
+  if (sig === jobsSig) return;
+  jobsSig = sig;
+
+  if (!sorted.length) {
+    els.jobs.replaceChildren(
+      h("div", { class: "jobs-empty", text: "Nenhum download ainda. O progresso aparece aqui e continua mesmo se você fechar o popup." })
+    );
+    return;
+  }
+
+  const cards = sorted.map((job) => {
+    const status = job.status || "queued";
+    const progress = job.progress || {};
+    const isRunning = status === "running";
+    const phase = progress.phase || "";
+    const pct = Math.max(0, Math.min(100, Number(progress.percent) || 0));
+    const indeterminate = isRunning && (phase === "download" || phase === "upload") && pct <= 0;
+    const isUpload = phase === "upload";
+    const title = status === "done" && job.result && job.result.name ? job.result.name : job.name || "Aula";
+
+    const destinationLabel = job.destination === "drive" ? "Google Drive" : "Computador";
+    const metaBits = [destinationLabel];
+    if (status === "done" && job.result) {
+      if (job.result.folder) metaBits.push(job.result.folder);
+      if (job.result.size) metaBits.push(formatBytes(job.result.size));
+      if (job.finishedAt) metaBits.push(formatDate(job.finishedAt));
+    } else if (job.destination === "drive" && job.driveFolderName) {
+      metaBits.push(job.driveFolderName);
+    }
+
+    const card = h(
+      "div",
+      { class: `job ${status} ${isUpload ? "upload" : ""}` },
+      h(
+        "div",
+        { class: "job-top" },
+        h("div", { class: "job-name", text: title }),
+        h("span", { class: `job-status ${status}`, text: jobStatusLabel(job) })
+      ),
+      h("div", { class: "job-meta", text: metaBits.join(" • ") })
+    );
+
+    if (isRunning) {
+      const message = progress.message || "Trabalhando...";
+      card.append(
+        h(
+          "div",
+          { class: `progress ${indeterminate ? "indeterminate" : ""}`, role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": indeterminate ? undefined : String(Math.round(pct)) },
+          h("div", { class: "progress-fill", style: indeterminate ? undefined : `width:${pct}%` })
+        ),
+        h("div", { class: "job-message", text: message })
+      );
+      if (job.url) card.append(h("div", { class: "job-meta", text: prettyUrl(job.url) }));
+    } else if (status === "error") {
+      card.append(h("div", { class: "job-message", text: job.error || "Erro desconhecido." }));
+    } else if (status === "canceled") {
+      card.append(h("div", { class: "job-message", text: "Cancelado. Nada foi salvo." }));
+    } else if (status === "queued") {
+      card.append(h("div", { class: "job-message", text: "Aguardando a vez na fila." }));
+    } else if (status === "done") {
+      const where = job.destination === "drive" ? "Salvo no Google Drive." : "Salvo na pasta escolhida.";
+      card.append(h("div", { class: "job-message", text: `${where} ${prettyUrl(job.url || "")}` }));
+    }
+
+    const actions = h("div", { class: "job-actions" });
+    if (status === "running" || status === "queued") {
+      actions.append(h("span", { class: "spacer" }), h("button", { class: "mini danger", type: "button", dataset: { action: "cancel", id: job.id }, text: "Cancelar" }));
+    } else {
+      if (status === "done" && job.result && job.result.webViewLink) {
+        actions.append(
+          h("button", { class: "job-done-link", type: "button", dataset: { action: "open-drive", id: job.id }, text: "Abrir no Drive ↗" })
+        );
+      }
+      if ((status === "error" || status === "canceled") && job.code !== "URL_EXPIRED") {
+        actions.append(h("button", { class: "mini accent", type: "button", dataset: { action: "retry", id: job.id }, text: "Tentar de novo" }));
+      }
+      actions.append(
+        h("span", { class: "spacer" }),
+        h("button", { class: "mini danger", type: "button", dataset: { action: "remove", id: job.id }, text: "Remover" })
+      );
+    }
+    card.append(actions);
+    return card;
+  });
+
+  els.jobs.replaceChildren(...cards);
+}
+
+function render() {
+  if (!state) return;
+  renderHeader();
+  renderName();
+  renderCaptures();
+  renderDestination();
+  renderJobs();
+}
+
+// ---------------------------------------------------------------------------
+// Atualização periódica
+// ---------------------------------------------------------------------------
+
+async function refresh() {
+  if (refreshing) return;
+  refreshing = true;
+  try {
+    const next = await bg({ type: "get-state" });
+    if (!next || !next.ok) {
+      if (next && next.error) showToast(next.error, true, 4000);
+      return;
+    }
+    state = next;
+    try {
+      localDir = await queryLocalDirPermission();
+    } catch (error) {
+      localDir = { handle: null, state: "unknown" };
+    }
+    render();
+  } finally {
+    refreshing = false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Eventos
+// ---------------------------------------------------------------------------
+
+els.name.addEventListener("input", () => {
+  nameEdited = true;
 });
+
+els.destLocal.addEventListener("click", () => setDestination("local"));
+els.destDrive.addEventListener("click", () => setDestination("drive"));
+
+async function setDestination(destination) {
+  if (!state || state.settings.defaultDestination === destination) return;
+  state.settings.defaultDestination = destination;
+  renderDestination();
+  const res = await bg({ type: "save-settings", patch: { defaultDestination: destination } });
+  if (!res || !res.ok) showToast((res && res.error) || "Não consegui salvar o destino padrão.", true);
+  else if (destination === "drive" && (!state.drive || !state.drive.connected)) {
+    showToast("Para salvar no Google Drive, conecte sua conta nas configurações.", false, 3500);
+  }
+}
+
+els.destInfo.addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-action]");
+  if (!button) return;
+  const action = button.dataset.action;
+  if (action === "choose-folder") {
+    await chooseFolder();
+  } else if (action === "reauth-folder") {
+    await reauthorizeFolder();
+  } else if (action === "open-options") {
+    openOptions();
+  }
+});
+
+els.captures.addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-action]");
+  if (!button || !state) return;
+  const capture = state.captures[Number(button.dataset.index)];
+  if (!capture) return;
+  if (button.dataset.action === "download") {
+    button.disabled = true;
+    try {
+      await startDownload(capture);
+    } finally {
+      button.disabled = false;
+    }
+  } else if (button.dataset.action === "copy") {
+    const ok = await copyText(capture.url);
+    showToast(ok ? "URL copiada para a área de transferência." : "Não consegui copiar a URL.", !ok, 2500);
+  }
+});
+
+els.jobs.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-action]");
+  if (!button) return;
+  onJobAction(button.dataset.action, button.dataset.id).catch((error) => {
+    showToast(errorMessage(error), true, 4000);
+  });
+});
+
+els.clearFinished.addEventListener("click", async () => {
+  const res = await bg({ type: "clear-finished" });
+  if (!res || !res.ok) showToast((res && res.error) || "Não consegui limpar a lista.", true);
+  else showToast("Downloads concluídos removidos da lista.", false, 2000);
+  await refresh();
+});
+
+els.refreshBtn.addEventListener("click", async () => {
+  els.refreshBtn.disabled = true;
+  captureSig = ""; // força redesenhar as capturas
+  await refresh();
+  els.refreshBtn.disabled = false;
+});
+
+els.optionsBtn.addEventListener("click", openOptions);
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) refresh();
+});
+
+refresh();
+setInterval(() => {
+  if (!document.hidden) refresh().catch(() => {});
+}, 700);

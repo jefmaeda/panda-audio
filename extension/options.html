@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Configurações • Baixar Áudio Panda</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <header class="hero">
+    <div class="hero-inner">
+      <div class="brand">
+        <img class="logo" src="icons/icon128.png" alt="">
+        <div>
+          <p class="eyebrow">Baixar Áudio Panda • <span id="versionLabel">v2.0.0</span></p>
+          <h1>Configurações</h1>
+          <p class="lead">Escolha onde os áudios serão salvos, conecte o Google Drive e ajuste o que a extensão faz sozinha. Tudo fica salvo apenas neste navegador.</p>
+        </div>
+      </div>
+      <div class="hero-badges">
+        <span id="heroLocal" class="hero-badge">Computador: —</span>
+        <span id="heroDrive" class="hero-badge">Google Drive: —</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <nav class="toc" aria-label="Seções">
+      <a href="#local">Pasta do computador</a>
+      <a href="#drive">Google Drive</a>
+      <a href="#prefs">Preferências</a>
+      <a href="#history">Histórico</a>
+    </nav>
+
+    <!-- ============================================================ LOCAL -->
+    <section id="local" class="panel">
+      <div class="panel-head">
+        <div class="panel-icon local" aria-hidden="true">💻</div>
+        <div class="panel-title">
+          <h2>Pasta deste computador</h2>
+          <p>Para onde vão os arquivos quando o destino é <strong>Computador</strong>. A extensão salva direto na pasta escolhida, sem passar por Downloads.</p>
+        </div>
+        <span id="localState" class="badge muted">—</span>
+      </div>
+
+      <div class="folder-box">
+        <div class="folder-preview">
+          <span class="folder-emoji" aria-hidden="true">📁</span>
+          <div>
+            <strong id="localFolderName">Nenhuma pasta escolhida</strong>
+            <span id="localPermNote" class="small">Escolha uma pasta para poder salvar no computador.</span>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button id="chooseFolderBtn" class="btn primary" type="button">Escolher pasta</button>
+          <button id="reauthFolderBtn" class="btn" type="button" hidden>Reautorizar pasta</button>
+          <button id="forgetFolderBtn" class="btn danger-ghost" type="button" hidden>Esquecer pasta</button>
+        </div>
+      </div>
+
+      <div class="callout info">
+        <strong>Dica do Chrome:</strong> o navegador não permite escolher Downloads, Documentos ou Área de Trabalho diretamente. Crie ou escolha uma subpasta (por exemplo, <code>Panda Audio</code>). Se o Chrome pedir para confirmar o acesso depois de reabrir, clique em <em>Reautorizar pasta</em>.
+      </div>
+    </section>
+
+    <!-- ============================================================ DRIVE -->
+    <section id="drive" class="panel">
+      <div class="panel-head">
+        <div class="panel-icon drive" aria-hidden="true">☁️</div>
+        <div class="panel-title">
+          <h2>Google Drive</h2>
+          <p>O upload vai direto do navegador para a sua conta, em pedaços de 8 MB, com retomada. Você não precisa do Google Drive para Desktop.</p>
+        </div>
+        <span id="driveState" class="badge muted">—</span>
+      </div>
+
+      <div class="drive-grid">
+        <div class="drive-left">
+          <div id="driveAccount" class="account-box">
+            <div class="avatar" id="driveAvatar">?</div>
+            <div>
+              <strong id="driveAccountTitle">Nenhuma conta conectada</strong>
+              <span id="driveAccountNote" class="small">Configure o cliente OAuth abaixo e clique em Conectar.</span>
+            </div>
+          </div>
+
+          <div class="btn-row">
+            <button id="connectBtn" class="btn primary" type="button">Conectar Google Drive</button>
+            <button id="disconnectBtn" class="btn danger-ghost" type="button" hidden>Desconectar</button>
+          </div>
+
+          <h3>1. Cliente OAuth do seu Google Cloud</h3>
+          <p class="small">
+            Você cria um cliente OAuth uma única vez, de graça, no seu próprio projeto do Google Cloud. A extensão usa esse cliente para pedir acesso à sua conta.
+          </p>
+
+          <div class="redirect-box">
+            <div class="redirect-text">
+              <span class="redirect-label">URI de redirecionamento autorizado (cole no Google Cloud)</span>
+              <code id="redirectUri">—</code>
+            </div>
+            <button id="copyRedirectBtn" class="btn small" type="button">Copiar</button>
+          </div>
+          <p class="small redirect-id">ID da extensão: <code id="extensionId">—</code></p>
+
+          <div class="cred-grid">
+            <label class="input-label" for="clientId">
+              Client ID
+              <input id="clientId" type="text" autocomplete="off" spellcheck="false" placeholder="1234567890-abc.apps.googleusercontent.com">
+            </label>
+            <label class="input-label" for="clientSecret">
+              Client Secret
+              <span class="secret-wrap">
+                <input id="clientSecret" type="password" autocomplete="off" spellcheck="false" placeholder="GOCSPX-...">
+                <button id="toggleSecretBtn" class="btn small" type="button" aria-label="Mostrar ou esconder o Client Secret">Mostrar</button>
+              </span>
+            </label>
+          </div>
+          <div class="btn-row">
+            <button id="saveCredentialsBtn" class="btn" type="button">Salvar credenciais</button>
+            <span id="credentialsNote" class="small">Ficam só neste navegador.</span>
+          </div>
+
+          <h3>2. Escopo e pasta no Drive</h3>
+          <label class="radio-card">
+            <input type="radio" name="scope" value="drive.file">
+            <span>
+              <strong>Recomendado: só a pasta Panda Audio</strong>
+              <small>Escopo <code>drive.file</code>. A extensão só enxerga arquivos e pastas que ela mesma criou. Mais seguro e com aviso mais simples do Google.</small>
+            </span>
+          </label>
+          <label class="radio-card">
+            <input type="radio" name="scope" value="drive">
+            <span>
+              <strong>Acesso ao Drive inteiro</strong>
+              <small>Escopo <code>drive</code>. Permite escolher qualquer pasta que já existe na sua conta. Trocar de escopo desconecta a conta e pede para conectar de novo.</small>
+            </span>
+          </label>
+
+          <div class="folder-row">
+            <label class="input-label" for="driveFolderName">
+              Nome da pasta na raiz do Drive
+              <input id="driveFolderName" type="text" autocomplete="off" maxlength="80" placeholder="Panda Audio">
+            </label>
+            <button id="applyFolderBtn" class="btn" type="button">Criar / usar pasta</button>
+          </div>
+          <div class="btn-row">
+            <button id="listFoldersBtn" class="btn" type="button">Escolher pasta existente</button>
+            <span id="folderNote" class="small"></span>
+          </div>
+          <div id="folderList" class="folder-list" hidden></div>
+        </div>
+
+        <aside class="drive-right">
+          <h3>Passo a passo no Google Cloud</h3>
+          <ol class="steps">
+            <li>
+              <strong>Crie um projeto.</strong>
+              Abra <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">console.cloud.google.com/projectcreate</a> e dê um nome qualquer (ex.: <em>Panda Audio</em>).
+            </li>
+            <li>
+              <strong>Ative a Google Drive API.</strong>
+              Em <em>APIs e serviços → Biblioteca</em>, procure <em>Google Drive API</em> e clique em <em>Ativar</em>.
+              <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener">Abrir Drive API ↗</a>
+            </li>
+            <li>
+              <strong>Configure a tela de consentimento.</strong>
+              Tipo <em>Externo</em>, preencha nome do app e seu e-mail. Em <em>Usuários de teste</em>, adicione o seu e-mail (ou publique o app em <em>Produção</em>).
+              <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Abrir tela de consentimento ↗</a>
+            </li>
+            <li>
+              <strong>Crie o cliente OAuth.</strong>
+              Em <em>Credenciais → Criar credenciais → ID do cliente OAuth → Aplicativo Web</em>. Em <em>URIs de redirecionamento autorizados</em>, cole o endereço exibido ao lado (botão <em>Copiar</em>). Não precisa preencher origens JavaScript.
+              <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Abrir Credenciais ↗</a>
+            </li>
+            <li>
+              <strong>Cole aqui e conecte.</strong>
+              Copie o <em>Client ID</em> e o <em>Client Secret</em> para os campos ao lado, clique em <em>Salvar credenciais</em> e depois em <em>Conectar Google Drive</em>. O Google vai mostrar um aviso; autorize com a sua conta.
+            </li>
+          </ol>
+
+          <div class="callout warn">
+            <strong>Modo teste (7 dias):</strong> enquanto o app estiver em “Teste”, o Google pode expirar a conexão em cerca de 7 dias. Se isso acontecer, clique em <em>Conectar Google Drive</em> de novo. Para evitar, publique o app em “Produção”: aparece o aviso “app não verificado”, clique em <em>Avançado → Continuar</em> (é o seu próprio app).
+          </div>
+          <div class="callout info">
+            <strong>O Client Secret fica seguro?</strong> Ele fica só no armazenamento local deste navegador e é usado apenas na troca do token com o Google. O fluxo usa Authorization Code + PKCE + secret, como o Google recomenda para clientes “Web application”.
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ============================================================ PREFS -->
+    <section id="prefs" class="panel">
+      <div class="panel-head">
+        <div class="panel-icon prefs" aria-hidden="true">⚙️</div>
+        <div class="panel-title">
+          <h2>Preferências</h2>
+          <p>Salvas automaticamente assim que você muda.</p>
+        </div>
+      </div>
+
+      <div class="pref-grid">
+        <div class="pref-card">
+          <strong>Destino padrão</strong>
+          <small>Usado quando você clica em “Baixar este áudio” no popup.</small>
+          <div class="segmented" role="group" aria-label="Destino padrão">
+            <button id="prefDestLocal" type="button" data-dest="local">Computador</button>
+            <button id="prefDestDrive" type="button" data-dest="drive">Google Drive</button>
+          </div>
+        </div>
+
+        <label class="switch-row">
+          <input id="prefAutoName" type="checkbox">
+          <span>
+            <strong>Nome automático</strong>
+            <small>Usar o título da aula como nome do arquivo (você ainda pode editar no popup).</small>
+          </span>
+        </label>
+
+        <label class="switch-row">
+          <input id="prefMonth" type="checkbox">
+          <span>
+            <strong>Subpastas por mês</strong>
+            <small>Salva dentro de uma pasta <code>AAAA-MM</code> (ex.: <code>2026-12</code>) na pasta local ou no Drive.</small>
+          </span>
+        </label>
+
+        <label class="switch-row">
+          <input id="prefNotifications" type="checkbox">
+          <span>
+            <strong>Notificações</strong>
+            <small>Avisar quando o áudio ficar pronto ou se algum download falhar.</small>
+          </span>
+        </label>
+      </div>
+    </section>
+
+    <!-- ============================================================ HISTORY -->
+    <section id="history" class="panel">
+      <div class="panel-head">
+        <div class="panel-icon history" aria-hidden="true">🕘</div>
+        <div class="panel-title">
+          <h2>Histórico</h2>
+          <p>Os últimos 100 áudios salvos, com tamanho, pasta e link do Drive.</p>
+        </div>
+        <button id="clearHistoryBtn" class="btn small danger-ghost" type="button">Limpar histórico</button>
+      </div>
+      <div id="historyList" class="history-list"></div>
+    </section>
+  </main>
+
+  <footer class="page-footer">
+    <span>Baixar Áudio Panda <span id="footerVersion">v2.0.0</span> • Extensão autônoma: o app local é opcional.</span>
+    <a href="https://github.com/jefmaeda/panda-audio" target="_blank" rel="noopener">github.com/jefmaeda/panda-audio ↗</a>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="options.js"></script>
+</body>
+</html>

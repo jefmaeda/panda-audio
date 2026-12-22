@@ -11,38 +11,64 @@
     <div class="brand">
       <img class="logo" src="icons/icon48.png" alt="">
       <div>
-        <h1>Baixar Áudio</h1>
-        <p class="sub">Extensão • Panda</p>
+        <h1>Baixar Áudio Panda</h1>
+        <p class="sub" id="versionLine">só o áudio, direto para onde você quiser</p>
       </div>
     </div>
-    <span id="helperStatus" class="status checking">verificando...</span>
+    <div class="top-actions">
+      <button id="refreshBtn" class="icon-btn" type="button" title="Atualizar" aria-label="Atualizar">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+      </button>
+      <button id="optionsBtn" class="icon-btn" type="button" title="Configurações" aria-label="Configurações">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+    </div>
   </header>
 
   <main>
-    <p class="hint">Dê play na aula. Quando o <code>audio.m3u8</code> aparecer, ele vem aqui embaixo.</p>
+    <section class="card" aria-label="Áudio desta aba">
+      <div class="card-head">
+        <h2>Áudio desta aba</h2>
+        <span id="tabHost" class="tab-host" title=""></span>
+      </div>
 
-    <div id="empty" class="empty">
-      <strong>Nada capturado nesta aba ainda.</strong><br>
-      Dê play na aula e espere o vídeo carregar. Se já estava tocando, recarregue a página.
-    </div>
+      <div id="empty" class="empty">
+        <strong>Nada capturado nesta aba ainda.</strong>
+        <span>Dê play na aula e espere o vídeo carregar. Se o áudio já estava tocando, recarregue a página.</span>
+      </div>
 
-    <div id="list" class="list"></div>
+      <div id="captures" class="captures"></div>
 
-    <div class="name-row">
-      <label for="name">Nome do arquivo (opcional)</label>
-      <input id="name" type="text" placeholder="Aula" maxlength="100">
-    </div>
+      <div class="field">
+        <label for="name">Nome do arquivo</label>
+        <input id="name" type="text" placeholder="Aula" maxlength="110" autocomplete="off" spellcheck="false">
+      </div>
 
-    <div class="actions">
-      <button id="refresh" class="secondary" type="button">Atualizar</button>
-      <span id="toast" class="toast"></span>
-    </div>
+      <div class="field">
+        <span class="label">Salvar em</span>
+        <div class="segmented" role="group" aria-label="Destino do download">
+          <button type="button" id="destLocal" data-dest="local">Computador</button>
+          <button type="button" id="destDrive" data-dest="drive">Google Drive</button>
+        </div>
+        <div id="destInfo" class="dest-info"></div>
+      </div>
+    </section>
+
+    <section class="queue" aria-label="Fila de downloads">
+      <div class="queue-head">
+        <h2>Fila e downloads</h2>
+        <button type="button" id="clearFinished" class="link-btn">Limpar concluídos</button>
+      </div>
+      <div id="jobs" class="jobs"></div>
+    </section>
   </main>
 
   <footer>
-    <span>O app <strong>Baixar audio Panda</strong> precisa estar aberto.</span>
+    <span>Pode fechar o popup: o download continua em segundo plano.</span>
   </footer>
 
-  <script src="popup.js"></script>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="popup.js"></script>
 </body>
 </html>
