@@ -30,11 +30,25 @@ import {
   errorMessage,
   cleanTitle,
   audioQuality,
+  recordingInfo,
 } from "./lib/util.js";
 import { isMasterPlaylist, parseMaster } from "./lib/hls.js";
+import {
+  fetchPandaMetadata,
+  canResolveMetadata,
+  PANDA_OEMBED_URL,
+  METADATA_TTL_MS,
+} from "./lib/metadata.js";
 
 const MAX_CAPTURES = 12;
 const OFFSCREEN_URL = "offscreen.html";
+const META_CACHE_PREFIX = "recordingMeta:";
+const META_FAILURE_TTL_MS = 60 * 1000;
+
+// Metadados em memória do service worker: evita consultas repetidas enquanto
+// uma busca está em andamento ou acabou de falhar (rede fora, por exemplo).
+const metaInFlight = new Map();
+const metaFailedAt = new Map();
 
 // ---------------------------------------------------------------------------
 // Captura de playlists .m3u8 (somente leitura; não altera nem bloqueia nada)
@@ -137,8 +151,119 @@ async function enrichCaptureDuration(tabId, url) {
   });
 }
 
+function metadataOptions(settings) {
+  const debugBase = String((settings && settings.debugOembedBase) || "").trim();
+  if (debugBase) return { base: debugBase, allowAnyHost: true };
+  return { base: PANDA_OEMBED_URL, allowAnyHost: false };
+}
+
+async function readMetadataCache(key) {
+  if (!key) return null;
+  try {
+    const storageKey = META_CACHE_PREFIX + key;
+    const data = await chrome.storage.local.get(storageKey);
+    const entry = data[storageKey];
+    if (!entry || !entry.title || !entry.fetchedAt) return null;
+    if (Date.now() - Number(entry.fetchedAt) > METADATA_TTL_MS) return null;
+    return {
+      title: cleanTitle(entry.title),
+      thumbnail: isHttpUrl(entry.thumbnail) ? entry.thumbnail : "",
+      duration: Number(entry.duration) || 0,
+      author: cleanTitle(entry.author || ""),
+    };
+  } catch (e) {
+    return null;
+  }
+}
+
+async function writeMetadataCache(key, meta) {
+  if (!key || !meta || !meta.title) return;
+  try {
+    await chrome.storage.local.set({
+      [META_CACHE_PREFIX + key]: {
+        title: meta.title,
+        thumbnail: meta.thumbnail || "",
+        duration: Number(meta.duration) || 0,
+        author: meta.author || "",
+        fetchedAt: Date.now(),
+      },
+    });
+  } catch (e) {
+    // Cache é só conveniência; se falhar, a UI continua funcionando.
+  }
+}
+
+async function applyMetadataToTab(tabId, key, meta) {
+  if (tabId === undefined || tabId === null || !key || !meta) return;
+  await enqueueCapture(async () => {
+    const storageKey = captureKey(tabId);
+    const data = await chrome.storage.session.get(storageKey);
+    const list = (data[storageKey] && data[storageKey].captures) || [];
+    let changed = false;
+    const next = list.map((item) => {
+      if (recordingInfo(item.url).key !== key) return item;
+      const patch = {};
+      if (meta.title && item.title !== meta.title) patch.title = meta.title;
+      if (meta.thumbnail && item.thumbnail !== meta.thumbnail) patch.thumbnail = meta.thumbnail;
+      if (meta.duration && Number(item.duration) !== meta.duration) patch.duration = meta.duration;
+      if (meta.author && item.author !== meta.author) patch.author = meta.author;
+      if (item.metaSource !== "panda") patch.metaSource = "panda";
+      if (!Object.keys(patch).length) return item;
+      changed = true;
+      return { ...item, ...patch };
+    });
+    if (changed) await chrome.storage.session.set({ [storageKey]: { captures: next } });
+  });
+}
+
+// Busca (ou lê do cache) os metadados oficiais de uma gravação e aplica em
+// todas as capturas daquela gravação na aba (áudio e playlist mestre). Nunca
+// lança erro para não atrapalhar a captura nem o download.
+async function ensureMetadata(tabId, url, settings) {
+  const key = recordingInfo(url).key;
+  if (!key || tabId === undefined || tabId === null) return null;
+  const activeSettings = settings || (await getSettings());
+  const options = metadataOptions(activeSettings);
+  if (!canResolveMetadata(url, options)) return null;
+
+  const failedAt = metaFailedAt.get(key) || 0;
+  if (failedAt && Date.now() - failedAt < META_FAILURE_TTL_MS) return null;
+
+  let task = metaInFlight.get(key);
+  if (!task) {
+    task = (async () => {
+      const cached = await readMetadataCache(key);
+      if (cached) return cached;
+      const meta = await fetchPandaMetadata(url, {
+        base: options.base,
+        allowAnyHost: options.allowAnyHost,
+      });
+      if (meta) {
+        metaFailedAt.delete(key);
+        await writeMetadataCache(key, meta);
+      } else {
+        metaFailedAt.set(key, Date.now());
+      }
+      return meta;
+    })()
+      .catch(() => {
+        metaFailedAt.set(key, Date.now());
+        return null;
+      })
+      .finally(() => {
+        if (metaInFlight.get(key) === task) metaInFlight.delete(key);
+      });
+    metaInFlight.set(key, task);
+  }
+
+  const meta = await task;
+  if (meta) await applyMetadataToTab(tabId, key, meta);
+  return meta;
+}
+
 async function addCapture(tabId, url, kind) {
   const key = captureKey(tabId);
+  let capture = null;
   try {
     const data = await chrome.storage.session.get(key);
     const list = (data[key] && data[key].captures) || [];
@@ -151,15 +276,34 @@ async function addCapture(tabId, url, kind) {
     }
     const previous = list.find((item) => item.url === url);
     const filtered = list.filter((item) => item.url !== url);
-    const capture = { url, kind, ts: Date.now(), title, quality: audioQuality(url) };
-    if (previous && Number(previous.duration) > 0) capture.duration = Number(previous.duration);
+    capture = { url, kind, ts: Date.now(), title, pageTitle: title, quality: audioQuality(url) };
+    if (previous) {
+      if (Number(previous.duration) > 0) capture.duration = Number(previous.duration);
+      if (previous.metaSource === "panda" && previous.title) {
+        capture.title = previous.title;
+        capture.metaSource = "panda";
+        if (previous.thumbnail) capture.thumbnail = previous.thumbnail;
+        if (previous.author) capture.author = previous.author;
+      }
+      if (previous.pageTitle) capture.pageTitle = previous.pageTitle;
+    }
     filtered.unshift(capture);
     if (filtered.length > MAX_CAPTURES) filtered.length = MAX_CAPTURES;
     await chrome.storage.session.set({ [key]: { captures: filtered } });
-    if (!capture.duration) enrichCaptureDuration(tabId, url).catch(() => {});
   } catch (e) {
     // A aba pode ter fechado no meio; ignora.
+    return;
   }
+
+  if (capture.metaSource === "panda") return;
+  // Tenta primeiro os metadados oficiais (título, capa e duração). Se não
+  // houver, mantém a duração lida direto da playlist como apoio.
+  ensureMetadata(tabId, url)
+    .then((meta) => {
+      if (!meta && !capture.duration) return enrichCaptureDuration(tabId, url);
+      return null;
+    })
+    .catch(() => {});
 }
 
 chrome.webRequest.onBeforeRequest.addListener(
@@ -793,15 +937,32 @@ async function getState() {
   const settings = await getSettings();
   const jobs = await getJobs();
   const history = await getHistory();
-  const tabTitle = cleanTitle(tab && tab.title);
-  const captures = tab
-    ? (await getCaptures(tab.id)).map((capture) => ({
-        ...capture,
-        title: cleanTitle(capture.title) || tabTitle || "",
-        quality: capture.quality || audioQuality(capture.url),
-        duration: Number(capture.duration) || 0,
-      }))
-    : [];
+  const rawCaptures = tab ? await getCaptures(tab.id) : [];
+  const metaOptions = metadataOptions(settings);
+  const captures = [];
+  for (const capture of rawCaptures) {
+    const title = cleanTitle(capture.title) || "";
+    const key = recordingInfo(capture.url).key;
+    const hasMeta = capture.metaSource === "panda" && Boolean(title);
+    const resolvable = canResolveMetadata(capture.url, metaOptions);
+    const failedAt = key ? metaFailedAt.get(key) || 0 : 0;
+    const failedRecently = failedAt > 0 && Date.now() - failedAt < META_FAILURE_TTL_MS;
+    const metaPending = !hasMeta && resolvable && (metaInFlight.has(key) || !failedRecently);
+    if (tab && !hasMeta && resolvable && !metaInFlight.has(key) && !failedRecently) {
+      // Capturas antigas (ou feitas antes do service worker acordar) também
+      // ganham os metadados; a próxima atualização do popup já mostra o título.
+      ensureMetadata(tab.id, capture.url, settings).catch(() => {});
+    }
+    captures.push({
+      ...capture,
+      title,
+      quality: capture.quality || audioQuality(capture.url),
+      duration: Number(capture.duration) || 0,
+      thumbnail: isHttpUrl(capture.thumbnail) ? capture.thumbnail : "",
+      author: cleanTitle(capture.author || ""),
+      metaPending,
+    });
+  }
   const drive = await getDriveStatus();
 
   // Se ficou algum job na fila (ex.: Chrome reaberto), garante que ele ande.

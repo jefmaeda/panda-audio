@@ -21,6 +21,7 @@ export const DEFAULT_SETTINGS = {
   // Usados apenas em testes automatizados; ficam vazios no uso normal.
   debugDriveBase: "",
   debugTokenUrl: "",
+  debugOembedBase: "",
 };
 
 export async function getSettings() {

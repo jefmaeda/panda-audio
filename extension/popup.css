@@ -167,6 +167,73 @@ h2 {
   max-width: 190px;
 }
 
+.tabs {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  background: #eceef7;
+}
+
+.tab {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 8px;
+  padding: 6px 8px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: #4b5563;
+  background: transparent;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tab:hover {
+  color: #111827;
+}
+
+.tab.active {
+  color: var(--brand-dark);
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.14);
+}
+
+.tab-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  color: #5b21b6;
+  background: #ede9fe;
+}
+
+.tab:not(.active) .tab-count {
+  color: #6b7280;
+  background: #dfe2ee;
+}
+
+.master-info {
+  margin-bottom: 10px;
+  padding: 9px 10px;
+  border: 1px solid #fde68a;
+  border-radius: 9px;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
 .empty {
   display: flex;
   flex-direction: column;
@@ -195,6 +262,9 @@ h2 {
 }
 
 .capture {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
   border: 1px solid var(--line);
   border-left: 4px solid #10b981;
   border-radius: 10px;
@@ -206,12 +276,52 @@ h2 {
   border-left-color: #f59e0b;
 }
 
+.capture-thumb {
+  flex: none;
+  width: 96px;
+  aspect-ratio: 16 / 9;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #ede9fe, #dbeafe);
+}
+
+.capture.master .capture-thumb {
+  background: linear-gradient(135deg, #fef3c7, #fde68a);
+}
+
+.capture-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.thumb-fallback {
+  font-size: 20px;
+  line-height: 1;
+  color: #7c3aed;
+  opacity: 0.75;
+}
+
+.capture.master .thumb-fallback {
+  color: #b45309;
+}
+
+.capture-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .capture-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 4px;
+  margin-bottom: 3px;
 }
 
 .pill {
@@ -228,6 +338,7 @@ h2 {
 .time {
   font-size: 11px;
   color: var(--muted);
+  white-space: nowrap;
 }
 
 .capture-title {
@@ -243,8 +354,13 @@ h2 {
   overflow: hidden;
 }
 
+.capture-title.pending {
+  color: #6b7280;
+  font-weight: 600;
+}
+
 .capture-sub {
-  margin: 2px 0 8px;
+  margin: 2px 0 7px;
   font-size: 11px;
   line-height: 1.35;
   color: var(--muted);
@@ -252,7 +368,19 @@ h2 {
 
 .capture-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
+  margin-top: auto;
+}
+
+.capture-actions button.primary {
+  padding: 7px 10px;
+  font-size: 12px;
+}
+
+.capture-actions button.ghost {
+  padding: 6px 9px;
+  font-size: 11.5px;
 }
 
 button.primary,

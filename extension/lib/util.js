@@ -105,12 +105,15 @@ export function formatMinutes(seconds) {
 // /{video_external_id}/{qualidade}/audio.m3u8 ou /{video_external_id}/playlist.m3u8:
 // o ID muda a cada gravação, mesmo quando a aba é uma lista com o mesmo título.
 export function recordingInfo(url) {
+  const empty = { key: "", name: "", id: "", zone: "" };
   let parsed;
   try {
     parsed = new URL(url);
   } catch (e) {
-    return { key: "", name: "" };
+    return empty;
   }
+  const zoneMatch = parsed.hostname.match(/(?:^|[.-])(vz-[a-z0-9]+-[a-z0-9]+)(?:\.|$)/i);
+  const zone = zoneMatch ? zoneMatch[1].toLowerCase() : "";
   const parts = parsed.pathname
     .split("/")
     .filter(Boolean)
@@ -126,15 +129,17 @@ export function recordingInfo(url) {
   // IDs técnicos (UUID/hex) podem aparecer antes de qualidade ou de faixas de
   // áudio alternativo (ex.: /{id}/audio_alternative_en/audio.m3u8).
   const uuid = parts.find((part) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(part));
-  if (uuid) return { key: uuid.replace(/-/g, "").toLowerCase(), name: "" };
+  if (uuid) {
+    return { key: uuid.replace(/-/g, "").toLowerCase(), name: "", id: uuid.toLowerCase(), zone };
+  }
   while (parts.length && /^(?:\d{3,4}p|\d{3,4}x\d{3,4}|[248]k)$/i.test(parts[parts.length - 1])) parts.pop();
   while (parts.length > 1 && /^(?:audio|video|subtitle|playlist|master)[_-]/i.test(parts[parts.length - 1])) parts.pop();
   const id = (parts.length ? parts[parts.length - 1] : "").trim();
-  if (!id) return { key: `${parsed.host}${parsed.pathname}`.toLowerCase(), name: "" };
+  if (!id) return { key: `${parsed.host}${parsed.pathname}`.toLowerCase(), name: "", id: "", zone };
 
   const compact = id.replace(/[-_]/g, "");
   const opaque = /^[0-9a-f]{16,}$/i.test(compact) || /^\d{6,}$/.test(compact) || id.length > 48;
-  if (opaque) return { key: compact.toLowerCase(), name: "" };
+  if (opaque) return { key: compact.toLowerCase(), name: "", id: id.toLowerCase(), zone };
 
   // Se o endereço trouxer um nome legível (ex.: "aula-01-boas-vindas"), usa como título.
   if (/[-_\s]/.test(id) && id.length >= 4) {
@@ -143,41 +148,43 @@ export function recordingInfo(url) {
       .replace(/\s+/g, " ")
       .trim()
       .replace(/\b\p{L}/gu, (char) => char.toUpperCase());
-    return { key: id.toLowerCase(), name };
+    return { key: id.toLowerCase(), name, id: id.toLowerCase(), zone };
   }
-  return { key: id.toLowerCase(), name: "" };
+  return { key: id.toLowerCase(), name: "", id: id.toLowerCase(), zone };
 }
 
-// Dá um nome distinto a cada gravação capturada na mesma aba. Quando a aba é uma
-// lista (ex.: "Gravações | O Gaijin Milionário") e todas as capturas têm o mesmo
-// título, usa "Gravação 1", "Gravação 2"... pela ordem em que cada ID apareceu,
-// mantendo o mesmo rótulo para o áudio e a playlist mestre da mesma gravação.
+// Escolhe o título de exibição de cada captura sem inventar numeração nem
+// mostrar ID/URL. O título vindo dos metadados oficiais (metaSource) tem
+// prioridade; sem ele, usa o título da captura somente quando não é o título
+// genérico repetido da página (ex.: "Gravações | O Gaijin Milionário").
 export function labelCaptures(captures, pageTitle = "") {
   const list = Array.isArray(captures) ? captures : [];
   const page = cleanTitle(pageTitle);
   const infos = list.map((capture) => recordingInfo(capture && capture.url));
-  const numbers = new Map();
-  for (let i = list.length - 1; i >= 0; i -= 1) {
-    const key = infos[i].key || `__${i}`;
-    if (!numbers.has(key)) numbers.set(key, numbers.size + 1);
-  }
-  const distinctRecordings = numbers.size;
-  const titles = new Set(
-    list
-      .map((capture, index) => cleanTitle((capture && capture.title) || "") || infos[index].name || page)
-      .filter(Boolean)
-  );
-  const repeatedPageTitle = distinctRecordings > 1 && titles.size <= 1;
+  const keys = new Set(infos.map((info, index) => info.key || `__${index}`));
+  const distinctRecordings = keys.size;
 
   return list.map((capture, index) => {
     const info = infos[index];
     const key = info.key || `__${index}`;
-    const recordingNo = numbers.get(key) || 1;
-    const fallbackTitle = info.name || `Gravação ${recordingNo}`;
-    const title = repeatedPageTitle
-      ? fallbackTitle
-      : cleanTitle((capture && capture.title) || "") || page || fallbackTitle;
-    return { capture, title, recordingNo, recordingKey: key, distinctRecordings, numbered: repeatedPageTitle };
+    const raw = cleanTitle((capture && capture.title) || "");
+    const capturePage = cleanTitle((capture && capture.pageTitle) || "") || page;
+    const fromMeta = Boolean(capture && capture.metaSource === "panda");
+    let title = "";
+    if (raw) {
+      if (fromMeta) title = raw;
+      else if (distinctRecordings <= 1 || raw !== capturePage) title = raw;
+    }
+    if (!title) title = info.name || "";
+    if (!title && !raw && distinctRecordings <= 1) title = page;
+    return {
+      capture,
+      title,
+      hasTitle: Boolean(title),
+      recordingKey: key,
+      distinctRecordings,
+      metaPending: Boolean(capture && capture.metaPending),
+    };
   });
 }
 

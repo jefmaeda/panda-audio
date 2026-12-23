@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Baixar Áudio Panda",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Baixe só o áudio das aulas em HLS e salve no computador ou no Google Drive, sem app local.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsxoycm+AAVZGVBaa4hd3VUIoevqr7iEWjr87cTJahth2Df2hwAS6oSJY9t4+/oewAkP39ysChXNtpWRoyPrX00sr3R8OdY8VwHTiv2dFvUGzIGXF7rhjvdBppd07VShPrYjh/upVlS2dEKbwourfb68jy97Joqa3dA9dMpN92v0/LXpG2xGxVQ/NKGaQxh0wZc0BXNgRsd5nGBDx42VHIId6kthFIYClIuV9liSwmSnFfywS9lSOqGdc23W3BLl2aQtljkKgCIh60tpr4pjG7JWiIWeDrSmFjiSbm34vJf3loftzSHp4vDKH7izJ7w+5MZKL4r0AVsXPulUVk2VN3wIDAQAB",
   "minimum_chrome_version": "116",

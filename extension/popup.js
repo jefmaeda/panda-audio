@@ -8,6 +8,7 @@ import {
   audioQuality,
   formatMinutes,
   labelCaptures,
+  isHttpUrl,
   sanitizeName,
   titleToName,
   errorMessage,
@@ -40,7 +41,14 @@ const $ = (id) => document.getElementById(id);
 const els = {
   versionLine: $("versionLine"),
   tabHost: $("tabHost"),
+  tabAudio: $("tabAudio"),
+  tabMaster: $("tabMaster"),
+  countAudio: $("countAudio"),
+  countMaster: $("countMaster"),
+  masterInfo: $("masterInfo"),
   empty: $("empty"),
+  emptyTitle: $("emptyTitle"),
+  emptyText: $("emptyText"),
   captures: $("captures"),
   name: $("name"),
   destLocal: $("destLocal"),
@@ -60,6 +68,7 @@ const els = {
 let state = null;
 let localDir = { handle: null, state: "missing" };
 let nameEdited = false;
+let captureTab = "audio";
 let picking = false;
 let refreshing = false;
 let captureSig = "";
@@ -196,9 +205,9 @@ async function startDownload(capture) {
   const suggested = settings.autoName && label ? suggestedCaptureName(label) : "";
   const typed = els.name.value.trim();
   if (!nameEdited && suggested) els.name.value = suggested;
-  const fallback = (settings.autoName && state.tab && state.tab.title && titleToName(state.tab.title)) || "Aula";
+  const fallback = suggested || "Aula";
   const name = sanitizeName((nameEdited ? typed : "") || suggested || typed || fallback);
-  const sourceTitle = (label && label.title) || cleanTitle(capture.title || (state.tab && state.tab.title) || "");
+  const sourceTitle = (label && label.title) || "";
 
   const res = await bg({
     type: "start-job",
@@ -297,14 +306,48 @@ function suggestedCaptureName(label) {
 
 function renderName() {
   if (!state) return;
-  const first = labeledCaptures()[0];
-  const auto = state.settings.autoName
-    ? (first && first.title ? titleToName(first.title) : state.tab && state.tab.title ? titleToName(state.tab.title) : "")
-    : "";
+  const first = labeledCaptures().find((item) => item.title) || null;
+  const auto = state.settings.autoName && first ? titleToName(first.title) : "";
   if (!nameEdited) {
     els.name.value = auto;
     els.name.placeholder = state.settings.autoName ? "Aula" : "Digite um nome ou deixe em branco";
   }
+}
+
+function thumbNode(capture, isMaster) {
+  const wrap = h("div", { class: "capture-thumb", "aria-hidden": "true" });
+  const fallback = () => h("span", { class: "thumb-fallback", text: isMaster ? "≡" : "♪" });
+  const thumbnail = isHttpUrl(capture.thumbnail || "") ? capture.thumbnail : "";
+  if (!thumbnail) {
+    wrap.append(fallback());
+    return wrap;
+  }
+  const img = h("img", {
+    src: thumbnail,
+    alt: "",
+    decoding: "async",
+    referrerpolicy: "no-referrer",
+  });
+  img.addEventListener(
+    "error",
+    () => {
+      img.remove();
+      wrap.append(fallback());
+    },
+    { once: true }
+  );
+  wrap.append(img);
+  return wrap;
+}
+
+function captureSubText(capture, isMaster) {
+  const details = [];
+  const author = cleanTitle(capture.author || "");
+  if (author) details.push(author);
+  const duration = Number(capture.duration) > 0 ? formatMinutes(capture.duration) : "";
+  if (duration) details.push(duration);
+  details.push(isMaster ? "Índice do player: não tem som." : "Pronto para baixar.");
+  return details.join(" • ");
 }
 
 function renderCaptures() {
@@ -312,57 +355,110 @@ function renderCaptures() {
   const tabId = state && state.tab ? state.tab.id : null;
   const tabTitle = state && state.tab ? cleanTitle(state.tab.title) : "";
   const labels = labelCaptures(captures, tabTitle);
+  const audios = [];
+  const masters = [];
+  labels.forEach((item, index) => {
+    if (item.capture.kind === "audio") audios.push({ item, index });
+    else masters.push({ item, index });
+  });
+
+  // A aba Áudios é a padrão. Se a aba Playlist mestre ficar vazia e houver
+  // áudios, volta para Áudios em vez de deixar o usuário num vazio.
+  if (captureTab === "master" && masters.length === 0 && audios.length > 0) captureTab = "audio";
+
+  const onAudio = captureTab === "audio";
+  const visible = onAudio ? audios : masters;
+  els.tabAudio.classList.toggle("active", onAudio);
+  els.tabMaster.classList.toggle("active", !onAudio);
+  els.tabAudio.setAttribute("aria-selected", String(onAudio));
+  els.tabMaster.setAttribute("aria-selected", String(!onAudio));
+  els.countAudio.textContent = String(audios.length);
+  els.countMaster.textContent = String(masters.length);
+  els.captures.setAttribute("aria-labelledby", onAudio ? "tabAudio" : "tabMaster");
+  els.masterInfo.hidden = !(!onAudio && masters.length > 0);
+
   const sig = JSON.stringify([
+    captureTab,
     tabId,
     tabTitle,
+    audios.length,
+    masters.length,
     labels.map((item) => [
       item.capture.url, item.capture.kind, item.capture.ts,
-      item.capture.title, item.capture.quality, item.capture.duration,
-      item.title, item.distinctRecordings, item.numbered,
+      item.capture.title, item.capture.pageTitle, item.capture.metaSource,
+      item.capture.thumbnail, item.capture.quality, item.capture.duration,
+      item.capture.author, item.capture.metaPending,
+      item.title, item.metaPending,
     ]),
   ]);
   if (sig === captureSig) return;
   captureSig = sig;
 
   els.captures.replaceChildren();
-  els.empty.hidden = captures.length > 0;
+  els.empty.hidden = visible.length > 0;
+  if (!visible.length) {
+    if (!onAudio) {
+      els.emptyTitle.textContent = "Nenhuma playlist mestre capturada nesta aba.";
+      els.emptyText.textContent = "Ela aparece junto com o player e não é necessária para baixar o áudio.";
+    } else if (masters.length > 0) {
+      els.emptyTitle.textContent = "Nenhum áudio direto capturado ainda.";
+      els.emptyText.textContent = "Há playlist mestre nesta aba. Abra a aba “Playlist mestre” ou dê play de novo na aula.";
+    } else {
+      els.emptyTitle.textContent = "Nada capturado nesta aba ainda.";
+      els.emptyText.textContent = "Dê play na aula e espere o vídeo carregar. Se o áudio já estava tocando, recarregue a página.";
+    }
+  } else {
+    els.emptyTitle.textContent = "Nada capturado nesta aba ainda.";
+    els.emptyText.textContent = "Dê play na aula e espere o vídeo carregar. Se o áudio já estava tocando, recarregue a página.";
+  }
 
-  labels.forEach((item, index) => {
+  visible.forEach(({ item, index }) => {
     const capture = item.capture;
     const isMaster = capture.kind !== "audio";
     const when = capture.ts ? new Date(capture.ts).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : "";
-    const title = item.title || "Aula sem título";
     const quality = String(capture.quality || audioQuality(capture.url) || "").trim();
-    const duration = Number(capture.duration) > 0 ? formatMinutes(capture.duration) : "";
-    const noun = item.numbered ? "gravação" : "aula";
     const pill = isMaster ? "PLAYLIST MESTRE" : quality ? `ÁUDIO • ${quality}` : "ÁUDIO";
-    const sub = isMaster
-      ? `Índice da ${noun}${duration ? ` (${duration})` : ""}: aponta para o áudio, não tem som.`
-      : `O áudio desta ${noun}${quality ? ` em ${quality}` : ""}${duration ? ` (${duration})` : ""}, pronto para baixar.`;
+    const pending = !item.title && item.metaPending;
+    const title = item.title || (pending ? "Identificando a gravação…" : "Aula sem título");
+    const sub = captureSubText(capture, isMaster);
+    const typeLabel = isMaster ? "Playlist mestre" : "Áudio";
     const card = h(
       "div",
       {
         class: `capture ${isMaster ? "master" : "audio"}`,
         role: "group",
-        "aria-label": `${isMaster ? "Playlist mestre" : "Áudio"} da ${noun}: ${title}`,
+        "aria-label": `${typeLabel}: ${title}`,
       },
+      thumbNode(capture, isMaster),
       h(
         "div",
-        { class: "capture-top" },
-        h("span", { class: "pill", text: pill }),
-        h("span", { class: "time", text: when ? `capturado às ${when}` : "" })
-      ),
-      h("div", { class: "capture-title", title, text: title }),
-      h("div", { class: "capture-sub", text: sub }),
-      h(
-        "div",
-        { class: "capture-actions" },
-        h("button", { class: "primary", type: "button", dataset: { action: "download", index }, text: "Baixar este áudio" }),
-        h("button", { class: "ghost", type: "button", dataset: { action: "copy", index }, text: "Copiar URL" })
+        { class: "capture-body" },
+        h(
+          "div",
+          { class: "capture-top" },
+          h("span", { class: "pill", text: pill }),
+          h("span", { class: "time", text: when ? `capturado às ${when}` : "" })
+        ),
+        h("div", { class: `capture-title${pending ? " pending" : ""}`, title: item.title || "", text: title }),
+        h("div", { class: "capture-sub", text: sub }),
+        h(
+          "div",
+          { class: "capture-actions" },
+          h("button", { class: "primary", type: "button", dataset: { action: "download", index }, text: isMaster ? "Baixar áudio" : "Baixar este áudio" }),
+          h("button", { class: "ghost", type: "button", dataset: { action: "copy", index }, text: "Copiar URL" })
+        )
       )
     );
     els.captures.append(card);
   });
+}
+
+function setCaptureTab(nextTab) {
+  const next = nextTab === "master" ? "master" : "audio";
+  if (next === captureTab) return;
+  captureTab = next;
+  captureSig = "";
+  if (state) renderCaptures();
 }
 
 function renderDestination() {
@@ -628,6 +724,18 @@ async function refresh() {
 els.name.addEventListener("input", () => {
   nameEdited = true;
 });
+
+els.tabAudio.addEventListener("click", () => setCaptureTab("audio"));
+els.tabMaster.addEventListener("click", () => setCaptureTab("master"));
+for (const tabButton of [els.tabAudio, els.tabMaster]) {
+  tabButton.addEventListener("keydown", (event) => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const next = tabButton === els.tabAudio ? els.tabMaster : els.tabAudio;
+    next.focus();
+    setCaptureTab(next === els.tabMaster ? "master" : "audio");
+  });
+}
 
 els.destLocal.addEventListener("click", () => setDestination("local"));
 els.destDrive.addEventListener("click", () => setDestination("drive"));

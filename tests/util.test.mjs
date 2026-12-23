@@ -55,6 +55,10 @@ test("recordingInfo agrupa áudio e playlist mestre pelo mesmo ID da gravação"
   assert.equal(audio360.key, audio720.key);
   assert.equal(audio360.key, master.key);
   assert.equal(audio360.key, dub.key, "faixa de áudio alternativa pertence à mesma gravação");
+  assert.equal(audio360.id, id);
+  assert.equal(audio360.zone, "vz-d7522f7b-a3d");
+  assert.equal(master.id, id);
+  assert.equal(master.zone, "vz-d7522f7b-a3d");
   assert.equal(audio360.name, "", "UUID não deve virar título técnico");
   assert.equal(master.name, "");
   assert.equal(dub.name, "");
@@ -70,23 +74,57 @@ test("recordingInfo usa nome legível quando o caminho traz um slug", () => {
   assert.equal(recordingInfo("não é url").key, "");
 });
 
-test("labelCaptures numera gravações distintas quando a aba toda tem o mesmo título", () => {
+test("labelCaptures não inventa numeração e usa o título real dos metadados", () => {
   const titulo = "Gravações | O Gaijin Milionário";
   const idA = "11111111-1111-4111-8111-111111111111";
   const idB = "22222222-2222-4222-8222-222222222222";
-  // Lista vem da mais recente para a mais antiga, como no storage.
+  // Lista vem da mais recente para a mais antiga, como no storage. A primeira
+  // gravação já recebeu o título real; a segunda ainda não (metadados pendentes).
   const labels = labelCaptures(
     [
-      { url: `https://cdn.exemplo.com/${idA}/360p/audio.m3u8`, kind: "audio", title: titulo },
-      { url: `https://cdn.exemplo.com/${idA}/playlist.m3u8`, kind: "master", title: titulo },
-      { url: `https://cdn.exemplo.com/${idB}/720p/audio.m3u8`, kind: "audio", title: titulo },
+      {
+        url: `https://cdn.exemplo.com/${idA}/360p/audio.m3u8`,
+        kind: "audio",
+        title: "Expert João - Aula 03 - Boas-vindas",
+        pageTitle: titulo,
+        metaSource: "panda",
+      },
+      {
+        url: `https://cdn.exemplo.com/${idA}/playlist.m3u8`,
+        kind: "master",
+        title: "Expert João - Aula 03 - Boas-vindas",
+        pageTitle: titulo,
+        metaSource: "panda",
+      },
+      {
+        url: `https://cdn.exemplo.com/${idB}/720p/audio.m3u8`,
+        kind: "audio",
+        title: titulo,
+        pageTitle: titulo,
+        metaPending: true,
+      },
     ],
     titulo
   );
   assert.equal(labels[0].distinctRecordings, 2);
-  assert.deepEqual(labels.map((l) => l.title), ["Gravação 2", "Gravação 2", "Gravação 1"]);
-  assert.equal(labels[0].recordingKey, labels[1].recordingKey, "áudio e mestre da mesma gravação compartilham o rótulo");
+  assert.deepEqual(labels.map((l) => l.title), ["Expert João - Aula 03 - Boas-vindas", "Expert João - Aula 03 - Boas-vindas", ""]);
+  assert.equal(labels[2].metaPending, true);
+  assert.equal(labels[0].recordingKey, labels[1].recordingKey, "áudio e mestre da mesma gravação compartilham o título real");
   assert.notEqual(labels[0].recordingKey, labels[2].recordingKey);
+  assert.ok(labels.every((l) => !/Gravação/.test(l.title)), "não deve inventar rótulos numerados");
+});
+
+test("labelCaptures esconde o título genérico repetido da página quando há mais de uma gravação", () => {
+  const titulo = "Gravações | O Gaijin Milionário";
+  const labels = labelCaptures(
+    [
+      { url: "https://cdn.exemplo.com/11111111-1111-4111-8111-111111111111/audio.m3u8", title: titulo, pageTitle: titulo },
+      { url: "https://cdn.exemplo.com/22222222-2222-4222-8222-222222222222/audio.m3u8", title: titulo, pageTitle: titulo },
+    ],
+    titulo
+  );
+  assert.deepEqual(labels.map((l) => l.title), ["", ""]);
+  assert.ok(labels.every((l) => !l.hasTitle));
 });
 
 test("labelCaptures mantém o título real quando só há uma gravação ou títulos diferentes", () => {
@@ -105,6 +143,25 @@ test("labelCaptures mantém o título real quando só há uma gravação ou tít
     "Página genérica"
   );
   assert.deepEqual(diferentes.map((l) => l.title), ["Aula 02 - Python", "Aula 01 - Introdução"]);
+});
+
+test("labelCaptures dá prioridade ao título dos metadados oficiais mesmo quando é parecido com o da página", () => {
+  const labels = labelCaptures(
+    [
+      {
+        url: "https://cdn.exemplo.com/video-a/audio.m3u8",
+        title: "Expert João - Aula 03",
+        metaSource: "panda",
+      },
+      {
+        url: "https://cdn.exemplo.com/video-b/audio.m3u8",
+        title: "Expert João - Aula 04",
+        metaSource: "panda",
+      },
+    ],
+    "Página do curso"
+  );
+  assert.deepEqual(labels.map((l) => l.title), ["Expert João - Aula 03", "Expert João - Aula 04"]);
 });
 
 test("formatMinutes mostra durações amigáveis para os cartões", () => {

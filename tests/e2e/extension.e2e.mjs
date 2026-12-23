@@ -34,6 +34,15 @@ const EXT_SRC = path.join(ROOT, "extension");
 const EXPECTED_ID = "pngbimafmmegopplhofnejnfenngojcm";
 const EXPECTED_REDIRECT = `https://${EXPECTED_ID}.chromiumapp.org/oauth2`;
 
+// Metadados simulados (oEmbed) usados pelo teste de ponta a ponta.
+const E2E_ID_A = "11111111-1111-4111-8111-111111111111";
+const E2E_ID_B = "22222222-2222-4222-8222-222222222222";
+const E2E_ID_UNKNOWN = "33333333-3333-4333-8333-333333333333";
+const META_AULA = "Aula 01 - Boas-vindas - Curso de Python";
+const META_POPUP = "Expert João - Aula 02 - Configurando o Panda";
+const META_A = "Expert João - Aula 03 - Boas-vindas ao curso";
+const META_B = "Expert João - Aula 04 - Configurando o ambiente";
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const J = (value) => JSON.stringify(value);
 const sha256 = (buffer) => crypto.createHash("sha256").update(Buffer.from(buffer)).digest("hex");
@@ -177,9 +186,19 @@ async function startMockHls() {
   const grande = fakeFmp4(9 * 1024 * 1024 + 777, "grande-e2e");
   const lento = fakeFmp4(2 * 1024 * 1024, "lento-e2e");
   const log = [];
+  const oembedLog = [];
   let flakyFailures = 1;
   let flakyDestroys = 0;
   let slowServed = 0;
+
+  function thumbSvg(label, color) {
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90" viewBox="0 0 160 90">
+  <rect width="160" height="90" fill="${color}"/>
+  <circle cx="34" cy="45" r="18" fill="#ffffff" fill-opacity="0.22"/>
+  <path d="M33 36v18l15-9z" fill="#ffffff"/>
+  <text x="62" y="50" fill="#ffffff" font-family="Arial, sans-serif" font-size="11" font-weight="700">${label}</text>
+</svg>`;
+  }
 
   function serveBuffer(buffer, req, res, type = "audio/mp4") {
     const match = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || "");
@@ -208,6 +227,42 @@ async function startMockHls() {
     const p = url.pathname;
     const range = req.headers.range || "";
 
+    if (p === "/oembed") {
+      const target = url.searchParams.get("url") || "";
+      oembedLog.push(target);
+      let entry = null;
+      if (/\/aula\/(?:audio|master)\.m3u8(?:\?|$)/.test(target)) {
+        entry = { title: `${META_AULA}.mp4`, duration: 36, thumb: ["Panda Áudio", "#4c1d95"] };
+      } else if (/\/popup\/audio\.m3u8(?:\?|$)/.test(target)) {
+        entry = { title: `${META_POPUP}.mp4`, duration: 726, thumb: ["Expert João", "#0369a1"] };
+      } else if (target.includes(E2E_ID_A)) {
+        entry = { title: `${META_A}.mp4`, duration: 900, thumb: ["Expert João", "#0369a1"] };
+      } else if (target.includes(E2E_ID_B)) {
+        entry = { title: `${META_B}.mp4`, duration: 5400, thumb: ["Aula 04", "#b45309"] };
+      }
+      if (!entry) {
+        res.writeHead(404, { "Content-Type": "application/json; charset=utf-8" });
+        res.end('{"erro":"sem metadados"}');
+        return;
+      }
+      const host = req.headers.host || "127.0.0.1";
+      const slug = target.includes(E2E_ID_B) ? "aula04" : target.includes(E2E_ID_A) || /\/popup\//.test(target) ? "joao" : "aula";
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+      res.end(JSON.stringify({
+        title: entry.title,
+        thumbnail_url: `http://${host}/thumb/${slug}.svg`,
+        duration: entry.duration,
+        author_name: target.includes(E2E_ID_A) || target.includes(E2E_ID_B) ? "Expert João" : "",
+      }));
+      return;
+    }
+    if (p.startsWith("/thumb/")) {
+      const label = p.includes("joao") ? "Expert João" : p.includes("aula04") ? "Aula 04" : "Panda Áudio";
+      const color = p.includes("joao") ? "#0369a1" : p.includes("aula04") ? "#b45309" : "#4c1d95";
+      res.writeHead(200, { "Content-Type": "image/svg+xml; charset=utf-8", "Cache-Control": "no-store" });
+      res.end(thumbSvg(label, color));
+      return;
+    }
     if (p === "/aula/master.m3u8") {
       res.writeHead(200, { "Content-Type": "application/vnd.apple.mpegurl" });
       res.end(`#EXTM3U
@@ -217,7 +272,7 @@ video.m3u8
 `);
       return;
     }
-    if (p === "/aula/audio.m3u8") {
+    if (p === "/aula/audio.m3u8" || p === "/popup/audio.m3u8") {
       res.writeHead(200, { "Content-Type": "application/vnd.apple.mpegurl" });
       res.end(`#EXTM3U
 #EXT-X-VERSION:7
@@ -242,7 +297,7 @@ audio.m4s
       res.end("#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4.0,\nvideo.m4s\n#EXT-X-ENDLIST\n");
       return;
     }
-    if (p === "/aula/audio.m4s") {
+    if (p === "/aula/audio.m4s" || p === "/popup/audio.m4s") {
       log.push({ path: p, range });
       serveBuffer(aula, req, res);
       return;
@@ -316,6 +371,7 @@ audio.m4s
   return {
     base: `http://127.0.0.1:${port}`,
     log,
+    oembedLog,
     aula,
     grande,
     lento,
@@ -492,7 +548,7 @@ async function main() {
         const value = await evaluate(swCdp, "self.chrome && chrome.runtime && chrome.runtime.getManifest ? chrome.runtime.getManifest() : null").catch(() => null);
         return value || null;
       }, 8000, "service worker responder", 150);
-      assert.equal(manifest.version, "2.1.0");
+      assert.equal(manifest.version, "2.2.0");
       assert.ok(manifest.permissions.includes("offscreen"));
       assert.ok(manifest.permissions.includes("identity"));
       return `id ${extensionId}`;
@@ -523,6 +579,7 @@ async function main() {
           defaultDestination: "local",
           debugDriveBase: drive.base,
           debugTokenUrl: `${drive.base}/token`,
+          debugOembedBase: `${hls.base}/oembed`,
           drive: {
             clientId: "cid-e2e.apps.googleusercontent.com",
             clientSecret: "segredo-e2e",
@@ -560,8 +617,14 @@ async function main() {
           const captures = (stored && stored.captures) || [];
           const audio = captures.find((c) => c.url.endsWith("/aula/audio.m3u8"));
           const master = captures.find((c) => c.url.endsWith("/aula/master.m3u8"));
-          return captures.length >= 2 && audio && master && audio.duration === 36 && master.duration === 36 ? captures : null;
-        }, 12000, "capturas da aba do player (com duração)", 200);
+          const ready = audio && master
+            && audio.metaSource === "panda" && master.metaSource === "panda"
+            && audio.title === META_AULA && master.title === META_AULA
+            && audio.thumbnail === `${hls.base}/thumb/aula.svg`
+            && master.thumbnail === `${hls.base}/thumb/aula.svg`
+            && audio.duration === 36 && master.duration === 36;
+          return ready ? captures : null;
+        }, 12000, "capturas da aba do player (com metadados e duração)", 200);
       } finally {
         await evaluate(optionsCdp, `chrome.tabs.remove(${tab.id}).catch(() => {})`).catch(() => {});
       }
@@ -570,14 +633,17 @@ async function main() {
       assert.ok(urls.some((u) => u.endsWith("/aula/master.m3u8")), "master.m3u8 deveria ter sido capturado");
       assert.ok(!urls.some((u) => u.includes("video.m3u8")), "video.m3u8 não pode ser capturado");
       assert.equal(found.find((c) => c.url.endsWith("/aula/audio.m3u8")).kind, "audio");
-      assert.equal(
-        found.find((c) => c.url.endsWith("/aula/audio.m3u8")).title,
-        "Aula E2E - Boas-vindas - Curso de Python",
-        "a captura deveria guardar o título legível da aula"
-      );
-      assert.equal(found.find((c) => c.url.endsWith("/aula/audio.m3u8")).duration, 36, "a duração deveria vir da playlist de mídia");
-      assert.equal(found.find((c) => c.url.endsWith("/aula/master.m3u8")).duration, 36, "a duração deveria vir da playlist de áudio da mestre");
-      return `${found.length} capturas com título e duração (36 s)`;
+      const audioCapture = found.find((c) => c.url.endsWith("/aula/audio.m3u8"));
+      const masterCapture = found.find((c) => c.url.endsWith("/aula/master.m3u8"));
+      assert.equal(audioCapture.title, META_AULA, "o título real deveria vir do oEmbed da Panda");
+      assert.equal(masterCapture.title, META_AULA, "áudio e playlist mestre da mesma gravação recebem o mesmo título real");
+      assert.equal(audioCapture.metaSource, "panda");
+      assert.equal(audioCapture.thumbnail, `${hls.base}/thumb/aula.svg`);
+      assert.equal(masterCapture.thumbnail, `${hls.base}/thumb/aula.svg`);
+      assert.equal(audioCapture.duration, 36, "a duração viria dos metadados oficiais");
+      assert.equal(masterCapture.duration, 36);
+      assert.ok(hls.oembedLog.some((u) => u.endsWith("/aula/audio.m3u8") || u.endsWith("/aula/master.m3u8")), "o oEmbed simulado deveria ter sido consultado");
+      return `${found.length} capturas com título real, miniatura e duração (36 s)`;
     });
 
     // --------------------------------------------------- download local
@@ -941,21 +1007,43 @@ async function main() {
       popupCdp = await connectWithLogs("popup", popupTarget.webSocketDebuggerUrl);
       await waitFor(() => domEval(popupCdp, `document.readyState === "complete" && !!document.getElementById("captures")`), 8000, "popup carregar", 150);
 
-      // Simula a captura da aba do popup (como se o player tivesse tocado nela).
-      const lessonTitle = "Aula 01 - Boas-vindas - Curso de Python";
+      // Simula uma captura antiga (sem metadados) da aba do popup, como se o
+      // player tivesse tocado nela. O título genérico deve dar lugar ao real.
+      const genericTitle = "Gravações | Portal do curso";
       await evaluate(optionsCdp, `(async () => {
-        await chrome.storage.session.set({ ${J(`tab_${popupTabId}`)}: { captures: [{ url: ${J(`${hls.base}/aula/audio.m3u8`)}, kind: "audio", ts: Date.now(), title: ${J(lessonTitle)}, quality: "720p", duration: 726 }] } });
+        await chrome.storage.session.set({ ${J(`tab_${popupTabId}`)}: { captures: [{ url: ${J(`${hls.base}/popup/audio.m3u8`)}, kind: "audio", ts: Date.now(), title: ${J(genericTitle)}, pageTitle: ${J(genericTitle)}, quality: "720p" }] } });
         return true;
       })()`);
-      await waitFor(() => domEval(popupCdp, `document.querySelectorAll("#captures .capture").length === 1 && document.getElementById("empty").hidden`), 8000, "card de captura no popup", 200);
+      await waitFor(() => domEval(popupCdp, `(() => {
+        const card = document.querySelector("#captures .capture");
+        if (!card) return false;
+        const title = card.querySelector(".capture-title").textContent;
+        const img = card.querySelector(".capture-thumb img");
+        const input = document.getElementById("name");
+        return title === ${J(META_POPUP)}
+          && !!img && img.complete && img.naturalWidth > 0
+          && input.value === "Expert João - Aula 02 - Configurando o Panda";
+      })()`), 10000, "card de captura com título real e miniatura", 200);
       assert.match(await text(popupCdp, "#captures .capture .pill"), /ÁUDIO/);
       assert.match(await text(popupCdp, "#captures .capture .pill"), /720p/);
-      assert.equal(await text(popupCdp, "#captures .capture .capture-title"), lessonTitle);
-      assert.match(await text(popupCdp, "#captures .capture .capture-sub"), /O áudio desta aula em 720p \(12 min\)/);
+      assert.equal(await text(popupCdp, "#captures .capture .capture-title"), META_POPUP);
+      const subPopup = await text(popupCdp, "#captures .capture .capture-sub");
+      assert.match(subPopup, /12 min/);
+      assert.match(subPopup, /Pronto para baixar/);
+      const thumbInfo = await evaluate(popupCdp, `(() => {
+        const img = document.querySelector("#captures .capture .capture-thumb img");
+        return img ? { src: img.getAttribute("src"), width: img.naturalWidth, height: img.naturalHeight } : null;
+      })()`);
+      assert.equal(thumbInfo && thumbInfo.src, `${hls.base}/thumb/joao.svg`);
+      assert.ok(thumbInfo && thumbInfo.width > 0, "a miniatura deveria ter carregado no cartão");
       // A URL crua não aparece mais na interface (só continua no botão Copiar URL).
       assert.equal(await domEval(popupCdp, `document.querySelectorAll("#captures .capture-url").length`), 0);
       const capturesText = await text(popupCdp, "#captures");
-      assert.ok(!capturesText.includes("audio.m3u8") && !capturesText.includes("http"), `a captura não deveria mostrar a URL: ${capturesText}`);
+      assert.ok(!capturesText.includes("audio.m3u8") && !capturesText.includes("http") && !capturesText.includes("Gravações | Portal"), `a captura não deveria mostrar URL nem título genérico: ${capturesText}`);
+      assert.ok(!capturesText.includes("Gravação"), "não deve aparecer rótulo numerado");
+      assert.equal(await domEval(popupCdp, `document.getElementById("tabAudio").classList.contains("active")`), true);
+      assert.equal(await domEval(popupCdp, `document.getElementById("tabMaster").classList.contains("active")`), false);
+      assert.equal(await domEval(popupCdp, `document.getElementById("empty").hidden`), true);
       assert.equal(await domEval(popupCdp, `document.getElementById("destLocal").classList.contains("active")`), true);
       assert.match(await text(popupCdp, "#destInfo"), /PastaTeste/);
       assert.equal(await domEval(popupCdp, `document.getElementById("jobs").querySelector(".job.done") !== null || document.getElementById("jobs").querySelector(".jobs-empty") !== null`), true);
@@ -972,15 +1060,15 @@ async function main() {
         const state = await getState(optionsCdp);
         return (state.jobs || []).find((j) => j.name === "Aula pelo Popup" && j.status === "done");
       }, 30000, "download iniciado pelo popup");
-      assert.equal(finished.sourceTitle, lessonTitle, "o job deveria guardar a aula de origem");
+      assert.equal(finished.sourceTitle, META_POPUP, "o job deveria guardar o título real vindo dos metadados");
       assert.equal(finished.quality, "720p");
       const savedHistory = (await getState(optionsCdp)).history[0];
-      assert.equal(savedHistory.sourceTitle, lessonTitle);
+      assert.equal(savedHistory.sourceTitle, META_POPUP);
       assert.equal(savedHistory.quality, "720p");
       await waitFor(() => domEval(popupCdp, `(() => { const done = Array.from(document.querySelectorAll("#jobs .job.done")).map((e) => e.querySelector(".job-name").textContent); return done.includes("Aula pelo Popup.m4a"); })()`), 10000, "job concluído aparecer no popup", 250);
       const status = await text(popupCdp, "#jobs .job.done .job-status");
       assert.equal(status, "Pronto");
-      assert.match(await text(popupCdp, "#jobs .job.done .job-origin"), new RegExp(`Origem: ${lessonTitle.replace(/[-/\\^$*+?.()|[\]{}]/g, "\\$&")} • 720p`));
+      assert.match(await text(popupCdp, "#jobs .job.done .job-origin"), new RegExp(`Origem: ${META_POPUP.replace(/[-/\\^$*+?.()|[\]{}]/g, "\\$&")} • 720p`));
       const jobsText = await text(popupCdp, "#jobs");
       assert.ok(!jobsText.includes("audio.m3u8") && !jobsText.includes("http"), `a fila não deveria mostrar a URL: ${jobsText}`);
       const file = await opfsFileInfo(optionsCdp, "PastaTeste", "Aula pelo Popup.m4a");
@@ -1036,33 +1124,108 @@ async function main() {
       return null;
     });
 
-    await step("popup: várias gravações na mesma aba mostram rótulos distintos com qualidade e duração", async () => {
+    await step("popup: várias gravações mostram título real e miniatura; a playlist mestre fica em outra aba", async () => {
       const sharedTitle = "Gravações | O Gaijin Milionário";
-      const idA = "11111111-1111-4111-8111-111111111111";
-      const idB = "22222222-2222-4222-8222-222222222222";
       const now = Date.now();
       await evaluate(optionsCdp, `(async () => {
         await chrome.storage.session.set({ ${J(`tab_${popupTabId}`)}: { captures: [
-          { url: ${J(`${hls.base}/${idA}/360p/audio.m3u8`)}, kind: "audio", ts: ${now - 1000}, title: ${J(sharedTitle)}, quality: "360p", duration: 900 },
-          { url: ${J(`${hls.base}/${idA}/playlist.m3u8`)}, kind: "master", ts: ${now - 2000}, title: ${J(sharedTitle)}, quality: "", duration: 900 },
-          { url: ${J(`${hls.base}/${idB}/720p/audio.m3u8`)}, kind: "audio", ts: ${now - 300000}, title: ${J(sharedTitle)}, quality: "720p", duration: 5400 },
+          { url: ${J(`${hls.base}/${E2E_ID_A}/360p/audio.m3u8`)}, kind: "audio", ts: ${now - 1000}, title: ${J(sharedTitle)}, pageTitle: ${J(sharedTitle)}, quality: "360p" },
+          { url: ${J(`${hls.base}/${E2E_ID_A}/playlist.m3u8`)}, kind: "master", ts: ${now - 2000}, title: ${J(sharedTitle)}, pageTitle: ${J(sharedTitle)} },
+          { url: ${J(`${hls.base}/${E2E_ID_B}/720p/audio.m3u8`)}, kind: "audio", ts: ${now - 300000}, title: ${J(sharedTitle)}, pageTitle: ${J(sharedTitle)}, quality: "720p" },
         ] } });
         return true;
       })()`);
-      await waitFor(() => domEval(popupCdp, `document.querySelectorAll("#captures .capture").length === 3 && document.querySelector("#captures .capture .capture-title").textContent === "Gravação 2"`), 8000, "cartões com rótulos distintos", 200);
+      const cardsReady = `(() => {
+        const cards = Array.from(document.querySelectorAll("#captures .capture"));
+        if (cards.length !== 2) return false;
+        const titles = cards.map((c) => c.querySelector(".capture-title").textContent);
+        const imgsOk = cards.every((c) => { const img = c.querySelector(".capture-thumb img"); return !!img && img.complete && img.naturalWidth > 0; });
+        return titles.includes(${J(META_A)}) && titles.includes(${J(META_B)}) && imgsOk
+          && document.getElementById("countAudio").textContent === "2"
+          && document.getElementById("countMaster").textContent === "1"
+          && document.getElementById("tabAudio").classList.contains("active")
+          && document.getElementById("tabAudio").getAttribute("aria-selected") === "true"
+          && !document.getElementById("tabMaster").classList.contains("active")
+          && document.getElementById("masterInfo").hidden;
+      })()`;
+      await waitFor(() => domEval(popupCdp, cardsReady), 10000, "cartões com títulos reais, miniaturas e abas", 200);
       const cards = await evaluate(popupCdp, `Array.from(document.querySelectorAll("#captures .capture")).map((el) => ({
         pill: el.querySelector(".pill").textContent,
         title: el.querySelector(".capture-title").textContent,
         sub: el.querySelector(".capture-sub").textContent,
+        thumb: el.querySelector(".capture-thumb img") ? el.querySelector(".capture-thumb img").getAttribute("src") : "",
       }))`);
-      assert.deepEqual(cards.map((c) => c.pill), ["ÁUDIO • 360p", "PLAYLIST MESTRE", "ÁUDIO • 720p"]);
-      assert.deepEqual(cards.map((c) => c.title), ["Gravação 2", "Gravação 2", "Gravação 1"]);
-      assert.match(cards[0].sub, /O áudio desta gravação em 360p \(15 min\)/);
-      assert.match(cards[1].sub, /Índice da gravação \(15 min\)/);
-      assert.match(cards[2].sub, /O áudio desta gravação em 720p \(1 h 30 min\)/);
+      assert.deepEqual(cards.map((c) => c.pill), ["ÁUDIO • 360p", "ÁUDIO • 720p"]);
+      assert.deepEqual(cards.map((c) => c.title), [META_A, META_B]);
+      assert.match(cards[0].sub, /Expert João/);
+      assert.match(cards[0].sub, /15 min/);
+      assert.match(cards[0].sub, /Pronto para baixar/);
+      assert.match(cards[1].sub, /Expert João/);
+      assert.match(cards[1].sub, /1 h 30 min/);
+      assert.equal(cards[0].thumb, `${hls.base}/thumb/joao.svg`);
+      assert.equal(cards[1].thumb, `${hls.base}/thumb/aula04.svg`);
+      let allText = await text(popupCdp, "#captures");
+      assert.ok(!allText.includes("http") && !allText.includes("m3u8") && !allText.includes(E2E_ID_A) && !allText.includes(E2E_ID_B), `os cartões não deveriam mostrar URL/ID técnico: ${allText}`);
+      assert.ok(!allText.includes("Gravação"), `não deve aparecer numeração: ${allText}`);
+
+      // Aba "Playlist mestre": só a mestre da gravação A, com o aviso explicativo.
+      await domEval(popupCdp, `document.getElementById("tabMaster").click()`);
+      const masterReady = `(() => {
+        const cards = Array.from(document.querySelectorAll("#captures .capture"));
+        return cards.length === 1
+          && document.getElementById("tabMaster").classList.contains("active")
+          && document.getElementById("tabMaster").getAttribute("aria-selected") === "true"
+          && !document.getElementById("tabAudio").classList.contains("active")
+          && !document.getElementById("masterInfo").hidden
+          && document.getElementById("empty").hidden
+          && cards[0].querySelector(".capture-title").textContent === ${J(META_A)};
+      })()`;
+      await waitFor(() => domEval(popupCdp, masterReady), 6000, "aba da playlist mestre", 150);
+      assert.equal(await text(popupCdp, "#captures .capture .pill"), "PLAYLIST MESTRE");
+      assert.equal(await text(popupCdp, "#captures .capture .capture-sub"), "Expert João • 15 min • Índice do player: não tem som.");
+      assert.match(await text(popupCdp, "#masterInfo"), /não tem som/i);
+      const masterThumb = await evaluate(popupCdp, `(() => { const img = document.querySelector("#captures .capture .capture-thumb img"); return img ? { src: img.getAttribute("src"), width: img.naturalWidth } : null; })()`);
+      assert.equal(masterThumb && masterThumb.src, `${hls.base}/thumb/joao.svg`);
+      assert.ok(masterThumb && masterThumb.width > 0);
+      allText = await text(popupCdp, "#captures");
+      assert.ok(!allText.includes("http") && !allText.includes("m3u8") && !allText.includes(E2E_ID_A) && !allText.includes("Gravação"));
+
+      // Voltar para Áudios: mostra só os dois áudios e some o aviso da mestre.
+      await domEval(popupCdp, `document.getElementById("tabAudio").click()`);
+      await waitFor(() => domEval(popupCdp, `(() => {
+        const cards = Array.from(document.querySelectorAll("#captures .capture"));
+        return cards.length === 2
+          && document.getElementById("tabAudio").classList.contains("active")
+          && document.getElementById("masterInfo").hidden
+          && cards.every((c) => c.querySelector(".pill").textContent.startsWith("ÁUDIO"));
+      })()`), 6000, "voltar para a aba de áudios", 150);
+      return "2 áudios na aba Áudios, 1 mestre na aba Playlist mestre";
+    });
+
+    await step("popup: quando os metadados falham, mostra 'Aula sem título' sem inventar numeração nem mostrar ID/URL", async () => {
+      const sharedTitle = "Gravações | O Gaijin Milionário";
+      const now = Date.now();
+      await evaluate(optionsCdp, `(async () => {
+        await chrome.storage.session.set({ ${J(`tab_${popupTabId}`)}: { captures: [
+          { url: ${J(`${hls.base}/${E2E_ID_A}/360p/audio.m3u8`)}, kind: "audio", ts: ${now - 1000}, title: ${J(sharedTitle)}, pageTitle: ${J(sharedTitle)}, quality: "360p" },
+          { url: ${J(`${hls.base}/${E2E_ID_UNKNOWN}/720p/audio.m3u8`)}, kind: "audio", ts: ${now - 2000}, title: ${J(sharedTitle)}, pageTitle: ${J(sharedTitle)}, quality: "720p" },
+        ] } });
+        return true;
+      })()`);
+      const fallbackReady = `(() => {
+        const cards = Array.from(document.querySelectorAll("#captures .capture"));
+        if (cards.length !== 2) return false;
+        const texts = cards.map((c) => ({ title: c.querySelector(".capture-title").textContent, pill: c.querySelector(".pill").textContent }));
+        return texts.some((c) => c.title === ${J(META_A)} && c.pill === "ÁUDIO • 360p")
+          && texts.some((c) => c.title === "Aula sem título" && c.pill === "ÁUDIO • 720p");
+      })()`;
+      await waitFor(() => domEval(popupCdp, fallbackReady), 12000, "fallback de metadados ausentes", 200);
       const allText = await text(popupCdp, "#captures");
-      assert.ok(!allText.includes("http") && !allText.includes("m3u8") && !allText.includes(idA) && !allText.includes(idB), `os cartões não deveriam mostrar URL/ID técnico: ${allText}`);
-      return "Gravação 2 (360p/15 min), Gravação 1 (720p/1 h 30 min)";
+      assert.ok(!allText.includes(E2E_ID_UNKNOWN) && !allText.includes(E2E_ID_A) && !allText.includes("http") && !allText.includes("m3u8"));
+      assert.ok(!allText.includes("Gravação") && !allText.includes("Identificando"), `não deve ficar em numeração/pendente: ${allText}`);
+      assert.ok(allText.includes("Aula sem título"));
+      assert.ok(hls.oembedLog.includes(`${hls.base}/${E2E_ID_UNKNOWN}/720p/audio.m3u8`), "o oEmbed deveria ter sido consultado para a gravação sem metadados");
+      return "título real + fallback 'Aula sem título'";
     });
 
     await step("popup: botão Limpar concluídos e estado vazio sem capturas", async () => {

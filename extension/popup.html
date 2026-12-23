@@ -32,12 +32,25 @@
         <span id="tabHost" class="tab-host" title=""></span>
       </div>
 
-      <div id="empty" class="empty">
-        <strong>Nada capturado nesta aba ainda.</strong>
-        <span>Dê play na aula e espere o vídeo carregar. Se o áudio já estava tocando, recarregue a página.</span>
+      <div class="tabs" role="tablist" aria-label="Tipo de captura">
+        <button type="button" id="tabAudio" class="tab active" role="tab" aria-selected="true" aria-controls="captures" data-tab="audio">
+          Áudios <span id="countAudio" class="tab-count">0</span>
+        </button>
+        <button type="button" id="tabMaster" class="tab" role="tab" aria-selected="false" aria-controls="captures" data-tab="master">
+          Playlist mestre <span id="countMaster" class="tab-count">0</span>
+        </button>
       </div>
 
-      <div id="captures" class="captures"></div>
+      <div id="masterInfo" class="master-info" hidden>
+        A playlist mestre é o índice do player: aponta para o áudio e o vídeo, mas não tem som. Você não precisa dela para baixar; use só se o áudio direto não aparecer.
+      </div>
+
+      <div id="empty" class="empty">
+        <strong id="emptyTitle">Nada capturado nesta aba ainda.</strong>
+        <span id="emptyText">Dê play na aula e espere o vídeo carregar. Se o áudio já estava tocando, recarregue a página.</span>
+      </div>
+
+      <div id="captures" class="captures" role="tabpanel" aria-labelledby="tabAudio"></div>
 
       <div class="field">
         <label for="name">Nome do arquivo</label>

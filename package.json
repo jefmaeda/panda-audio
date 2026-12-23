@@ -1,6 +1,6 @@
 {
   "name": "panda-audio",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "private": true,
   "description": "Baixar Áudio Panda — extensão Chrome autônoma e app local (legado) para baixar só o áudio de aulas em HLS.",
   "type": "module",
