@@ -31,6 +31,7 @@ import {
   cleanTitle,
   audioQuality,
 } from "./lib/util.js";
+import { isMasterPlaylist, parseMaster } from "./lib/hls.js";
 
 const MAX_CAPTURES = 12;
 const OFFSCREEN_URL = "offscreen.html";
@@ -63,6 +64,79 @@ function enqueueCapture(task) {
   return captureOps;
 }
 
+// Lê a duração (em segundos) direto das playlists, sem baixar o áudio: a
+// playlist mestre da Panda traz "duration:1733" no comentário; a de mídia soma
+// os #EXTINF. É só um apoio visual para distinguir gravações com o mesmo título.
+function playlistDuration(text) {
+  const value = String(text || "");
+  const meta = value.match(/(?:^|[,\s|])duration:(\d+(?:\.\d+)?)/i);
+  if (meta) {
+    const seconds = Number(meta[1]);
+    if (Number.isFinite(seconds) && seconds > 0) return seconds;
+  }
+  let total = 0;
+  for (const match of value.matchAll(/^#EXTINF:([\d.]+)/gm)) {
+    const seconds = Number(match[1]);
+    if (Number.isFinite(seconds) && seconds > 0) total += seconds;
+  }
+  return total;
+}
+
+async function fetchPlaylistText(url, signal) {
+  const res = await fetch(url, {
+    method: "GET",
+    headers: { Accept: "application/vnd.apple.mpegurl, application/x-mpegURL, */*" },
+    signal,
+    cache: "no-store",
+  });
+  if (!res.ok) return "";
+  return res.text();
+}
+
+async function fetchPlaylistDuration(url) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const text = await fetchPlaylistText(url, controller.signal);
+    if (!text) return 0;
+    let seconds = playlistDuration(text);
+    if (!seconds && isMasterPlaylist(text)) {
+      let audioUrl = "";
+      try {
+        audioUrl = parseMaster(text, url);
+      } catch (e) {
+        audioUrl = "";
+      }
+      if (audioUrl && audioUrl !== url) {
+        const media = await fetchPlaylistText(audioUrl, controller.signal);
+        seconds = playlistDuration(media);
+      }
+    }
+    return Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds) : 0;
+  } catch (e) {
+    return 0;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function enrichCaptureDuration(tabId, url) {
+  const duration = await fetchPlaylistDuration(url);
+  if (!duration) return;
+  await enqueueCapture(async () => {
+    const key = captureKey(tabId);
+    const data = await chrome.storage.session.get(key);
+    const list = (data[key] && data[key].captures) || [];
+    let changed = false;
+    const next = list.map((item) => {
+      if (item.url !== url || item.duration === duration) return item;
+      changed = true;
+      return { ...item, duration };
+    });
+    if (changed) await chrome.storage.session.set({ [key]: { captures: next } });
+  });
+}
+
 async function addCapture(tabId, url, kind) {
   const key = captureKey(tabId);
   try {
@@ -75,10 +149,14 @@ async function addCapture(tabId, url, kind) {
     } catch (e) {
       // Aba fechou ou não está acessível: guarda a captura sem título.
     }
+    const previous = list.find((item) => item.url === url);
     const filtered = list.filter((item) => item.url !== url);
-    filtered.unshift({ url, kind, ts: Date.now(), title, quality: audioQuality(url) });
+    const capture = { url, kind, ts: Date.now(), title, quality: audioQuality(url) };
+    if (previous && Number(previous.duration) > 0) capture.duration = Number(previous.duration);
+    filtered.unshift(capture);
     if (filtered.length > MAX_CAPTURES) filtered.length = MAX_CAPTURES;
     await chrome.storage.session.set({ [key]: { captures: filtered } });
+    if (!capture.duration) enrichCaptureDuration(tabId, url).catch(() => {});
   } catch (e) {
     // A aba pode ter fechado no meio; ignora.
   }
@@ -721,6 +799,7 @@ async function getState() {
         ...capture,
         title: cleanTitle(capture.title) || tabTitle || "",
         quality: capture.quality || audioQuality(capture.url),
+        duration: Number(capture.duration) || 0,
       }))
     : [];
   const drive = await getDriveStatus();

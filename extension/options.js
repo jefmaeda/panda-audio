@@ -277,7 +277,7 @@ function historyItem(entry) {
   if (origin) {
     const originEl = document.createElement("div");
     originEl.className = "history-origin";
-    originEl.textContent = `Da aula: ${origin}`;
+    originEl.textContent = `Origem: ${origin}`;
     main.append(originEl);
   }
   main.append(meta);

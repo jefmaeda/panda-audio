@@ -6,6 +6,8 @@ import {
   formatDate,
   cleanTitle,
   audioQuality,
+  formatMinutes,
+  labelCaptures,
   sanitizeName,
   titleToName,
   errorMessage,
@@ -188,10 +190,15 @@ async function startDownload(capture) {
     }
   }
 
+  const labels = labeledCaptures();
+  const captureIndex = (state.captures || []).indexOf(capture);
+  const label = captureIndex >= 0 ? labels[captureIndex] : null;
+  const suggested = settings.autoName && label ? suggestedCaptureName(label) : "";
   const typed = els.name.value.trim();
-  const fallback = (settings.autoName && state.tab && titleToName(state.tab.title)) || "Aula";
-  const name = sanitizeName(typed || fallback);
-  const sourceTitle = cleanTitle(capture.title || (state.tab && state.tab.title) || "");
+  if (!nameEdited && suggested) els.name.value = suggested;
+  const fallback = (settings.autoName && state.tab && state.tab.title && titleToName(state.tab.title)) || "Aula";
+  const name = sanitizeName((nameEdited ? typed : "") || suggested || typed || fallback);
+  const sourceTitle = (label && label.title) || cleanTitle(capture.title || (state.tab && state.tab.title) || "");
 
   const res = await bg({
     type: "start-job",
@@ -280,47 +287,64 @@ function renderHeader() {
   els.tabHost.title = tab ? cleanTitle(tab.title) : "";
 }
 
+function labeledCaptures() {
+  return labelCaptures((state && state.captures) || [], (state && state.tab && state.tab.title) || "");
+}
+
+function suggestedCaptureName(label) {
+  return label && label.title ? titleToName(label.title) : "";
+}
+
 function renderName() {
   if (!state) return;
-  const auto = state.settings.autoName && state.tab && state.tab.title ? titleToName(state.tab.title) : "";
+  const first = labeledCaptures()[0];
+  const auto = state.settings.autoName
+    ? (first && first.title ? titleToName(first.title) : state.tab && state.tab.title ? titleToName(state.tab.title) : "")
+    : "";
   if (!nameEdited) {
     els.name.value = auto;
     els.name.placeholder = state.settings.autoName ? "Aula" : "Digite um nome ou deixe em branco";
   }
 }
 
-function captureSourceTitle(capture) {
-  return cleanTitle((capture && capture.title) || "") || cleanTitle((state && state.tab && state.tab.title) || "");
-}
-
 function renderCaptures() {
   const captures = (state && state.captures) || [];
   const tabId = state && state.tab ? state.tab.id : null;
   const tabTitle = state && state.tab ? cleanTitle(state.tab.title) : "";
-  const sig = JSON.stringify([tabId, tabTitle, captures.map((c) => [c.url, c.kind, c.ts, c.title, c.quality])]);
+  const labels = labelCaptures(captures, tabTitle);
+  const sig = JSON.stringify([
+    tabId,
+    tabTitle,
+    labels.map((item) => [
+      item.capture.url, item.capture.kind, item.capture.ts,
+      item.capture.title, item.capture.quality, item.capture.duration,
+      item.title, item.distinctRecordings, item.numbered,
+    ]),
+  ]);
   if (sig === captureSig) return;
   captureSig = sig;
 
   els.captures.replaceChildren();
   els.empty.hidden = captures.length > 0;
 
-  captures.forEach((capture, index) => {
+  labels.forEach((item, index) => {
+    const capture = item.capture;
     const isMaster = capture.kind !== "audio";
     const when = capture.ts ? new Date(capture.ts).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : "";
-    const title = captureSourceTitle(capture) || "Aula sem título";
+    const title = item.title || "Aula sem título";
     const quality = String(capture.quality || audioQuality(capture.url) || "").trim();
+    const duration = Number(capture.duration) > 0 ? formatMinutes(capture.duration) : "";
+    const noun = item.numbered ? "gravação" : "aula";
     const pill = isMaster ? "PLAYLIST MESTRE" : quality ? `ÁUDIO • ${quality}` : "ÁUDIO";
     const sub = isMaster
-      ? "Índice da aula: aponta para o áudio, não tem som."
-      : quality
-        ? `O áudio desta aula em ${quality}, pronto para baixar.`
-        : "O áudio desta aula, pronto para baixar.";
+      ? `Índice da ${noun}${duration ? ` (${duration})` : ""}: aponta para o áudio, não tem som.`
+      : `O áudio desta ${noun}${quality ? ` em ${quality}` : ""}${duration ? ` (${duration})` : ""}, pronto para baixar.`;
     const card = h(
       "div",
       {
         class: `capture ${isMaster ? "master" : "audio"}`,
         role: "group",
-        "aria-label": `${isMaster ? "Playlist mestre" : "Áudio"} da aula: ${title}`,
+        "aria-label": `${isMaster ? "Playlist mestre" : "Áudio"} da ${noun}: ${title}`,
       },
       h(
         "div",
@@ -448,8 +472,8 @@ function jobStatusLabel(job) {
 function jobOriginText(job) {
   const source = cleanTitle(job.sourceTitle || "");
   const quality = String(job.quality || audioQuality(job.url || "") || "").trim();
-  if (source && quality) return `Da aula: ${source} • ${quality}`;
-  if (source) return `Da aula: ${source}`;
+  if (source && quality) return `Origem: ${source} • ${quality}`;
+  if (source) return `Origem: ${source}`;
   if (quality) return `Áudio • ${quality}`;
   return "";
 }

@@ -558,8 +558,10 @@ async function main() {
         found = await waitFor(async () => {
           stored = await evaluate(optionsCdp, `(async () => (await chrome.storage.session.get("tab_${tab.id}"))["tab_${tab.id}"] || null)()`);
           const captures = (stored && stored.captures) || [];
-          return captures.length >= 2 ? captures : null;
-        }, 10000, "capturas da aba do player", 200);
+          const audio = captures.find((c) => c.url.endsWith("/aula/audio.m3u8"));
+          const master = captures.find((c) => c.url.endsWith("/aula/master.m3u8"));
+          return captures.length >= 2 && audio && master && audio.duration === 36 && master.duration === 36 ? captures : null;
+        }, 12000, "capturas da aba do player (com duração)", 200);
       } finally {
         await evaluate(optionsCdp, `chrome.tabs.remove(${tab.id}).catch(() => {})`).catch(() => {});
       }
@@ -573,7 +575,9 @@ async function main() {
         "Aula E2E - Boas-vindas - Curso de Python",
         "a captura deveria guardar o título legível da aula"
       );
-      return `${found.length} capturas com título da aula`;
+      assert.equal(found.find((c) => c.url.endsWith("/aula/audio.m3u8")).duration, 36, "a duração deveria vir da playlist de mídia");
+      assert.equal(found.find((c) => c.url.endsWith("/aula/master.m3u8")).duration, 36, "a duração deveria vir da playlist de áudio da mestre");
+      return `${found.length} capturas com título e duração (36 s)`;
     });
 
     // --------------------------------------------------- download local
@@ -922,7 +926,7 @@ async function main() {
       assert.ok(history.length >= 6, `histórico deveria ter vários itens, veio ${history.length}`);
       assert.ok(history.some((h) => h.name === "Aula E2E Drive.m4a" && h.link.startsWith("https://drive.google.com/")));
       const driveHistory = history.find((h) => h.name === "Aula E2E Drive.m4a");
-      assert.match(driveHistory.origin, /Da aula: Aula E2E - Boas-vindas - Curso de Python/);
+      assert.match(driveHistory.origin, /Origem: Aula E2E - Boas-vindas - Curso de Python/);
       assert.match(driveHistory.meta, /720p/);
       assert.ok(history.some((h) => h.name === "Aula E2E Local.m4a" && h.meta.includes("Computador")));
       return `${history.length} itens no histórico (com origem da aula)`;
@@ -940,14 +944,14 @@ async function main() {
       // Simula a captura da aba do popup (como se o player tivesse tocado nela).
       const lessonTitle = "Aula 01 - Boas-vindas - Curso de Python";
       await evaluate(optionsCdp, `(async () => {
-        await chrome.storage.session.set({ ${J(`tab_${popupTabId}`)}: { captures: [{ url: ${J(`${hls.base}/aula/audio.m3u8`)}, kind: "audio", ts: Date.now(), title: ${J(lessonTitle)}, quality: "720p" }] } });
+        await chrome.storage.session.set({ ${J(`tab_${popupTabId}`)}: { captures: [{ url: ${J(`${hls.base}/aula/audio.m3u8`)}, kind: "audio", ts: Date.now(), title: ${J(lessonTitle)}, quality: "720p", duration: 726 }] } });
         return true;
       })()`);
       await waitFor(() => domEval(popupCdp, `document.querySelectorAll("#captures .capture").length === 1 && document.getElementById("empty").hidden`), 8000, "card de captura no popup", 200);
       assert.match(await text(popupCdp, "#captures .capture .pill"), /ÁUDIO/);
       assert.match(await text(popupCdp, "#captures .capture .pill"), /720p/);
       assert.equal(await text(popupCdp, "#captures .capture .capture-title"), lessonTitle);
-      assert.match(await text(popupCdp, "#captures .capture .capture-sub"), /O áudio desta aula em 720p/);
+      assert.match(await text(popupCdp, "#captures .capture .capture-sub"), /O áudio desta aula em 720p \(12 min\)/);
       // A URL crua não aparece mais na interface (só continua no botão Copiar URL).
       assert.equal(await domEval(popupCdp, `document.querySelectorAll("#captures .capture-url").length`), 0);
       const capturesText = await text(popupCdp, "#captures");
@@ -976,7 +980,7 @@ async function main() {
       await waitFor(() => domEval(popupCdp, `(() => { const done = Array.from(document.querySelectorAll("#jobs .job.done")).map((e) => e.querySelector(".job-name").textContent); return done.includes("Aula pelo Popup.m4a"); })()`), 10000, "job concluído aparecer no popup", 250);
       const status = await text(popupCdp, "#jobs .job.done .job-status");
       assert.equal(status, "Pronto");
-      assert.match(await text(popupCdp, "#jobs .job.done .job-origin"), new RegExp(`Da aula: ${lessonTitle.replace(/[-/\\^$*+?.()|[\]{}]/g, "\\$&")} • 720p`));
+      assert.match(await text(popupCdp, "#jobs .job.done .job-origin"), new RegExp(`Origem: ${lessonTitle.replace(/[-/\\^$*+?.()|[\]{}]/g, "\\$&")} • 720p`));
       const jobsText = await text(popupCdp, "#jobs");
       assert.ok(!jobsText.includes("audio.m3u8") && !jobsText.includes("http"), `a fila não deveria mostrar a URL: ${jobsText}`);
       const file = await opfsFileInfo(optionsCdp, "PastaTeste", "Aula pelo Popup.m4a");
@@ -1030,6 +1034,35 @@ async function main() {
       await domEval(popupCdp, `document.getElementById("destLocal").click()`);
       await waitFor(async () => (await getState(optionsCdp)).settings.defaultDestination === "local", 5000, "popup voltar destino local", 150);
       return null;
+    });
+
+    await step("popup: várias gravações na mesma aba mostram rótulos distintos com qualidade e duração", async () => {
+      const sharedTitle = "Gravações | O Gaijin Milionário";
+      const idA = "11111111-1111-4111-8111-111111111111";
+      const idB = "22222222-2222-4222-8222-222222222222";
+      const now = Date.now();
+      await evaluate(optionsCdp, `(async () => {
+        await chrome.storage.session.set({ ${J(`tab_${popupTabId}`)}: { captures: [
+          { url: ${J(`${hls.base}/${idA}/360p/audio.m3u8`)}, kind: "audio", ts: ${now - 1000}, title: ${J(sharedTitle)}, quality: "360p", duration: 900 },
+          { url: ${J(`${hls.base}/${idA}/playlist.m3u8`)}, kind: "master", ts: ${now - 2000}, title: ${J(sharedTitle)}, quality: "", duration: 900 },
+          { url: ${J(`${hls.base}/${idB}/720p/audio.m3u8`)}, kind: "audio", ts: ${now - 300000}, title: ${J(sharedTitle)}, quality: "720p", duration: 5400 },
+        ] } });
+        return true;
+      })()`);
+      await waitFor(() => domEval(popupCdp, `document.querySelectorAll("#captures .capture").length === 3 && document.querySelector("#captures .capture .capture-title").textContent === "Gravação 2"`), 8000, "cartões com rótulos distintos", 200);
+      const cards = await evaluate(popupCdp, `Array.from(document.querySelectorAll("#captures .capture")).map((el) => ({
+        pill: el.querySelector(".pill").textContent,
+        title: el.querySelector(".capture-title").textContent,
+        sub: el.querySelector(".capture-sub").textContent,
+      }))`);
+      assert.deepEqual(cards.map((c) => c.pill), ["ÁUDIO • 360p", "PLAYLIST MESTRE", "ÁUDIO • 720p"]);
+      assert.deepEqual(cards.map((c) => c.title), ["Gravação 2", "Gravação 2", "Gravação 1"]);
+      assert.match(cards[0].sub, /O áudio desta gravação em 360p \(15 min\)/);
+      assert.match(cards[1].sub, /Índice da gravação \(15 min\)/);
+      assert.match(cards[2].sub, /O áudio desta gravação em 720p \(1 h 30 min\)/);
+      const allText = await text(popupCdp, "#captures");
+      assert.ok(!allText.includes("http") && !allText.includes("m3u8") && !allText.includes(idA) && !allText.includes(idB), `os cartões não deveriam mostrar URL/ID técnico: ${allText}`);
+      return "Gravação 2 (360p/15 min), Gravação 1 (720p/1 h 30 min)";
     });
 
     await step("popup: botão Limpar concluídos e estado vazio sem capturas", async () => {
