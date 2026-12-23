@@ -28,6 +28,8 @@ import {
   isHttpUrl,
   isVideoPlaylist,
   errorMessage,
+  cleanTitle,
+  audioQuality,
 } from "./lib/util.js";
 
 const MAX_CAPTURES = 12;
@@ -66,8 +68,15 @@ async function addCapture(tabId, url, kind) {
   try {
     const data = await chrome.storage.session.get(key);
     const list = (data[key] && data[key].captures) || [];
+    let title = "";
+    try {
+      const tab = await chrome.tabs.get(tabId);
+      title = cleanTitle(tab && tab.title);
+    } catch (e) {
+      // Aba fechou ou não está acessível: guarda a captura sem título.
+    }
     const filtered = list.filter((item) => item.url !== url);
-    filtered.unshift({ url, kind, ts: Date.now() });
+    filtered.unshift({ url, kind, ts: Date.now(), title, quality: audioQuality(url) });
     if (filtered.length > MAX_CAPTURES) filtered.length = MAX_CAPTURES;
     await chrome.storage.session.set({ [key]: { captures: filtered } });
   } catch (e) {
@@ -435,6 +444,8 @@ async function onDone(msg) {
       mime: result.mime || "",
       url: job.url,
       sourceName: job.name,
+      sourceTitle: job.sourceTitle || "",
+      quality: job.quality || "",
     });
     await notifyDone(job, result, settings);
   }
@@ -565,12 +576,25 @@ async function startJob(payload) {
   }
 
   const name = sanitizeName(payload.name || "Aula");
+  const tabId = payload.tabId || null;
+  let sourceTitle = cleanTitle(payload.sourceTitle || "");
+  if (!sourceTitle && tabId) {
+    try {
+      const tab = await chrome.tabs.get(tabId);
+      sourceTitle = cleanTitle(tab && tab.title);
+    } catch (e) {
+      // sem título da aba: segue só com o nome do arquivo
+    }
+  }
+  const quality = String(payload.quality || "").trim().slice(0, 16) || audioQuality(url);
   const jobData = {
     url,
     name,
     destination,
-    tabId: payload.tabId || null,
+    tabId,
     pageUrl: payload.pageUrl || "",
+    sourceTitle,
+    quality,
   };
 
   if (destination === "local") {
@@ -648,6 +672,7 @@ async function retryJob(payload) {
   if (payload.url && isHttpUrl(payload.url) && !isVideoPlaylist(payload.url)) {
     patch.url = String(payload.url).trim();
     patch.pageUrl = payload.pageUrl || job.pageUrl || "";
+    patch.quality = audioQuality(patch.url);
   }
   await updateJob(payload.id, patch);
   kickQueue();
@@ -690,7 +715,14 @@ async function getState() {
   const settings = await getSettings();
   const jobs = await getJobs();
   const history = await getHistory();
-  const captures = tab ? await getCaptures(tab.id) : [];
+  const tabTitle = cleanTitle(tab && tab.title);
+  const captures = tab
+    ? (await getCaptures(tab.id)).map((capture) => ({
+        ...capture,
+        title: cleanTitle(capture.title) || tabTitle || "",
+        quality: capture.quality || audioQuality(capture.url),
+      }))
+    : [];
   const drive = await getDriveStatus();
 
   // Se ficou algum job na fila (ex.: Chrome reaberto), garante que ele ande.

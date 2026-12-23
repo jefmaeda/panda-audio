@@ -4,7 +4,8 @@
 import {
   formatBytes,
   formatDate,
-  prettyUrl,
+  cleanTitle,
+  audioQuality,
   sanitizeName,
   titleToName,
   errorMessage,
@@ -190,6 +191,7 @@ async function startDownload(capture) {
   const typed = els.name.value.trim();
   const fallback = (settings.autoName && state.tab && titleToName(state.tab.title)) || "Aula";
   const name = sanitizeName(typed || fallback);
+  const sourceTitle = cleanTitle(capture.title || (state.tab && state.tab.title) || "");
 
   const res = await bg({
     type: "start-job",
@@ -198,6 +200,8 @@ async function startDownload(capture) {
     destination,
     tabId: state.tab ? state.tab.id : null,
     pageUrl: state.tab ? state.tab.url : "",
+    sourceTitle,
+    quality: capture.quality || audioQuality(capture.url),
   });
 
   if (!res || !res.ok) {
@@ -272,8 +276,8 @@ function renderHeader() {
   if (!state) return;
   els.versionLine.textContent = `v${state.version} • só o áudio, sem app local`;
   const tab = state.tab;
-  els.tabHost.textContent = tab ? (titleToName(tab.title) || prettyUrl(tab.url) || "aba atual") : "sem aba ativa";
-  els.tabHost.title = tab ? `${tab.title || ""}\n${tab.url || ""}`.trim() : "";
+  els.tabHost.textContent = tab ? (cleanTitle(tab.title) || titleToName(tab.title) || "aba atual") : "sem aba ativa";
+  els.tabHost.title = tab ? cleanTitle(tab.title) : "";
 }
 
 function renderName() {
@@ -285,10 +289,15 @@ function renderName() {
   }
 }
 
+function captureSourceTitle(capture) {
+  return cleanTitle((capture && capture.title) || "") || cleanTitle((state && state.tab && state.tab.title) || "");
+}
+
 function renderCaptures() {
   const captures = (state && state.captures) || [];
   const tabId = state && state.tab ? state.tab.id : null;
-  const sig = JSON.stringify([tabId, captures.map((c) => [c.url, c.kind, c.ts])]);
+  const tabTitle = state && state.tab ? cleanTitle(state.tab.title) : "";
+  const sig = JSON.stringify([tabId, tabTitle, captures.map((c) => [c.url, c.kind, c.ts, c.title, c.quality])]);
   if (sig === captureSig) return;
   captureSig = sig;
 
@@ -298,16 +307,29 @@ function renderCaptures() {
   captures.forEach((capture, index) => {
     const isMaster = capture.kind !== "audio";
     const when = capture.ts ? new Date(capture.ts).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : "";
+    const title = captureSourceTitle(capture) || "Aula sem título";
+    const quality = String(capture.quality || audioQuality(capture.url) || "").trim();
+    const pill = isMaster ? "PLAYLIST MESTRE" : quality ? `ÁUDIO • ${quality}` : "ÁUDIO";
+    const sub = isMaster
+      ? "Índice da aula: aponta para o áudio, não tem som."
+      : quality
+        ? `O áudio desta aula em ${quality}, pronto para baixar.`
+        : "O áudio desta aula, pronto para baixar.";
     const card = h(
       "div",
-      { class: `capture ${isMaster ? "master" : "audio"}` },
+      {
+        class: `capture ${isMaster ? "master" : "audio"}`,
+        role: "group",
+        "aria-label": `${isMaster ? "Playlist mestre" : "Áudio"} da aula: ${title}`,
+      },
       h(
         "div",
         { class: "capture-top" },
-        h("span", { class: "pill", text: isMaster ? "PLAYLIST MESTRE" : "ÁUDIO (audio.m3u8)" }),
+        h("span", { class: "pill", text: pill }),
         h("span", { class: "time", text: when ? `capturado às ${when}` : "" })
       ),
-      h("div", { class: "capture-url", title: capture.url, text: prettyUrl(capture.url) }),
+      h("div", { class: "capture-title", title, text: title }),
+      h("div", { class: "capture-sub", text: sub }),
       h(
         "div",
         { class: "capture-actions" },
@@ -315,9 +337,6 @@ function renderCaptures() {
         h("button", { class: "ghost", type: "button", dataset: { action: "copy", index }, text: "Copiar URL" })
       )
     );
-    if (isMaster) {
-      card.querySelector(".capture-url").title = `${capture.url}\n\nPlaylist mestre: a extensão segue sozinha até a faixa de áudio.`;
-    }
     els.captures.append(card);
   });
 }
@@ -426,6 +445,15 @@ function jobStatusLabel(job) {
   return STATUS_LABEL[job.status] || "Na fila";
 }
 
+function jobOriginText(job) {
+  const source = cleanTitle(job.sourceTitle || "");
+  const quality = String(job.quality || audioQuality(job.url || "") || "").trim();
+  if (source && quality) return `Da aula: ${source} • ${quality}`;
+  if (source) return `Da aula: ${source}`;
+  if (quality) return `Áudio • ${quality}`;
+  return "";
+}
+
 function renderJobs() {
   const jobs = (state && state.jobs) || [];
   const rank = { running: 0, queued: 1, error: 2, canceled: 3, done: 4 };
@@ -437,6 +465,7 @@ function renderJobs() {
   const sig = JSON.stringify(
     sorted.map((j) => [
       j.id, j.status, j.name, j.destination, j.driveFolderName || "",
+      j.sourceTitle || "", j.quality || "",
       j.progress && j.progress.phase, j.progress && j.progress.percent, j.progress && j.progress.message,
       j.error || "", j.code || "",
       j.result ? [j.result.name, j.result.size, j.result.folder, j.result.webViewLink] : null,
@@ -475,6 +504,7 @@ function renderJobs() {
       metaBits.push(job.driveFolderName);
     }
 
+    const origin = jobOriginText(job);
     const card = h(
       "div",
       { class: `job ${status} ${isUpload ? "upload" : ""}` },
@@ -484,7 +514,8 @@ function renderJobs() {
         h("div", { class: "job-name", text: title }),
         h("span", { class: `job-status ${status}`, text: jobStatusLabel(job) })
       ),
-      h("div", { class: "job-meta", text: metaBits.join(" • ") })
+      h("div", { class: "job-meta", text: metaBits.join(" • ") }),
+      origin ? h("div", { class: "job-origin", title: origin, text: origin }) : null
     );
 
     if (isRunning) {
@@ -497,7 +528,6 @@ function renderJobs() {
         ),
         h("div", { class: "job-message", text: message })
       );
-      if (job.url) card.append(h("div", { class: "job-meta", text: prettyUrl(job.url) }));
     } else if (status === "error") {
       card.append(h("div", { class: "job-message", text: job.error || "Erro desconhecido." }));
     } else if (status === "canceled") {
@@ -506,7 +536,7 @@ function renderJobs() {
       card.append(h("div", { class: "job-message", text: "Aguardando a vez na fila." }));
     } else if (status === "done") {
       const where = job.destination === "drive" ? "Salvo no Google Drive." : "Salvo na pasta escolhida.";
-      card.append(h("div", { class: "job-message", text: `${where} ${prettyUrl(job.url || "")}` }));
+      card.append(h("div", { class: "job-message", text: where }));
     }
 
     const actions = h("div", { class: "job-actions" });

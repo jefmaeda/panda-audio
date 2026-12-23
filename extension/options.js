@@ -1,6 +1,6 @@
 // Página de configurações: pasta local, Google Drive (OAuth), preferências e histórico.
 
-import { formatBytes, formatDate, errorMessage } from "./lib/util.js";
+import { formatBytes, formatDate, errorMessage, cleanTitle } from "./lib/util.js";
 import { saveLocalDir, queryLocalDirPermission } from "./lib/idb.js";
 import { connectDrive, disconnectDrive } from "./lib/oauth.js";
 
@@ -238,6 +238,17 @@ function renderPrefs() {
   els.prefNotifications.checked = !!settings.notifications;
 }
 
+function sameTitle(a, b) {
+  const norm = (value) =>
+    String(value || "")
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
+  return norm(a) === norm(b);
+}
+
 function historyItem(entry) {
   const isDrive = entry.destination === "drive";
   const icon = document.createElement("div");
@@ -252,12 +263,24 @@ function historyItem(entry) {
   const bits = [formatDate(entry.date)];
   bits.push(isDrive ? "Google Drive" : "Computador");
   if (entry.folder) bits.push(entry.folder);
+  if (entry.quality) bits.push(entry.quality);
   if (entry.size) bits.push(formatBytes(entry.size));
   if (entry.elapsed) bits.push(`${Math.max(1, Math.round(entry.elapsed / 1000))} s`);
   const meta = document.createElement("div");
   meta.className = "history-meta";
   meta.textContent = bits.filter(Boolean).join(" • ");
-  main.append(name, meta);
+
+  const sourceTitle = cleanTitle(entry.sourceTitle || "");
+  const fileBase = String(entry.name || "").replace(/\.(m4a|mp4|m4s|ts|aac)$/i, "");
+  const origin = sourceTitle && !sameTitle(sourceTitle, fileBase) ? sourceTitle : "";
+  main.append(name);
+  if (origin) {
+    const originEl = document.createElement("div");
+    originEl.className = "history-origin";
+    originEl.textContent = `Da aula: ${origin}`;
+    main.append(originEl);
+  }
+  main.append(meta);
 
   const item = document.createElement("div");
   item.className = `history-item ${isDrive ? "drive" : "local"}`;

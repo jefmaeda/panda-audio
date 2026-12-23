@@ -67,11 +67,28 @@ export function baseName(name) {
 }
 
 export function titleToName(title) {
-  let value = String(title || "").trim();
-  // Remove sufixos comuns de plataformas, sem mexer em títulos compostos.
+  return baseName(cleanTitle(title));
+}
+
+// Título legível para mostrar na interface: sem quebras de linha extras nem
+// sufixos comuns de plataformas (ex.: "Aula 01 - Curso | Panda").
+export function cleanTitle(title) {
+  let value = String(title || "")
+    .replace(/\s+/g, " ")
+    .trim();
   value = value.replace(/\s*[|•]\s*(Panda|Panda Video|YouTube|Vimeo|Hotmart|Kajabi)\s*$/i, "");
   value = value.replace(/\s+-\s+(Panda|Panda Video)\s*$/i, "");
-  return baseName(value);
+  return value.trim();
+}
+
+// Qualidade legível a partir da URL do HLS (ex.: ".../720p/audio.m3u8" → "720p").
+export function audioQuality(url) {
+  try {
+    const match = new URL(url).pathname.match(/(?:^|[\/_-])(\d{3,4}p)(?=[\/_.-]|$)/i);
+    return match ? match[1].toLowerCase() : "";
+  } catch (e) {
+    return "";
+  }
 }
 
 export function isHttpUrl(url) {
@@ -88,17 +105,6 @@ export function isVideoPlaylist(url) {
     return /\/video[^/]*\.m3u8$/i.test(new URL(url).pathname);
   } catch (e) {
     return false;
-  }
-}
-
-export function prettyUrl(url) {
-  try {
-    const u = new URL(url);
-    const parts = u.pathname.split("/").filter(Boolean);
-    const tail = parts.slice(-2).join("/");
-    return `${u.host}/${tail}`;
-  } catch (e) {
-    return String(url || "");
   }
 }
 

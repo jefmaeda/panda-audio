@@ -298,7 +298,7 @@ audio.m4s
     }
     if (p === "/player") {
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-      res.end(`<!doctype html><html><head><meta charset="utf-8"><title>Player E2E</title></head><body>
+      res.end(`<!doctype html><html><head><meta charset="utf-8"><title>Aula E2E - Boas-vindas - Curso de Python | Panda</title></head><body>
 <h1>Player simulado</h1>
 <script>
   fetch("/aula/master.m3u8").then(r => r.text());
@@ -492,7 +492,7 @@ async function main() {
         const value = await evaluate(swCdp, "self.chrome && chrome.runtime && chrome.runtime.getManifest ? chrome.runtime.getManifest() : null").catch(() => null);
         return value || null;
       }, 8000, "service worker responder", 150);
-      assert.equal(manifest.version, "2.0.0");
+      assert.equal(manifest.version, "2.1.0");
       assert.ok(manifest.permissions.includes("offscreen"));
       assert.ok(manifest.permissions.includes("identity"));
       return `id ${extensionId}`;
@@ -568,7 +568,12 @@ async function main() {
       assert.ok(urls.some((u) => u.endsWith("/aula/master.m3u8")), "master.m3u8 deveria ter sido capturado");
       assert.ok(!urls.some((u) => u.includes("video.m3u8")), "video.m3u8 não pode ser capturado");
       assert.equal(found.find((c) => c.url.endsWith("/aula/audio.m3u8")).kind, "audio");
-      return `${found.length} capturas`;
+      assert.equal(
+        found.find((c) => c.url.endsWith("/aula/audio.m3u8")).title,
+        "Aula E2E - Boas-vindas - Curso de Python",
+        "a captura deveria guardar o título legível da aula"
+      );
+      return `${found.length} capturas com título da aula`;
     });
 
     // --------------------------------------------------- download local
@@ -694,8 +699,17 @@ async function main() {
       assert.equal(stateBefore.drive.configured, true);
       assert.equal(stateBefore.drive.connected, true);
 
-      const started = await BG(optionsCdp, { type: "start-job", url: `${hls.base}/aula/master.m3u8`, name: "Aula E2E Drive", destination: "drive" });
+      const started = await BG(optionsCdp, {
+        type: "start-job",
+        url: `${hls.base}/aula/master.m3u8`,
+        name: "Aula E2E Drive",
+        destination: "drive",
+        sourceTitle: "Aula E2E - Boas-vindas - Curso de Python",
+        quality: "720p",
+      });
       assert.equal(started.ok, true, `start-job drive falhou: ${J(started)}`);
+      assert.equal(started.job.sourceTitle, "Aula E2E - Boas-vindas - Curso de Python");
+      assert.equal(started.job.quality, "720p");
       const job = await waitForJob(optionsCdp, started.job.id, { timeoutMs: 40000, label: "upload Drive" });
       if (job.status !== "done") throw new Error(`job drive terminou como ${job.status}: ${job.error || ""}`);
       assert.equal(job.result.name, "Aula E2E Drive.m4a");
@@ -727,6 +741,8 @@ async function main() {
       const history = (await getState(optionsCdp)).history[0];
       assert.equal(history.destination, "drive");
       assert.equal(history.webViewLink, job.result.webViewLink);
+      assert.equal(history.sourceTitle, "Aula E2E - Boas-vindas - Curso de Python");
+      assert.equal(history.quality, "720p");
       return `pasta ${panda.id}, arquivo ${uploaded.id}`;
     });
 
@@ -902,11 +918,14 @@ async function main() {
       await waitFor(async () => (await getState(optionsCdp)).settings.autoName === true, 4000, "nome automático ligado", 120);
 
       // Histórico na tela
-      const history = await evaluate(optionsCdp, `(() => Array.from(document.querySelectorAll("#historyList .history-item")).map((el) => ({ name: el.querySelector(".history-name").textContent, meta: el.querySelector(".history-meta").textContent, link: el.querySelector(".history-link")?.href || "" })))()`);
+      const history = await evaluate(optionsCdp, `(() => Array.from(document.querySelectorAll("#historyList .history-item")).map((el) => ({ name: el.querySelector(".history-name").textContent, origin: el.querySelector(".history-origin")?.textContent || "", meta: el.querySelector(".history-meta").textContent, link: el.querySelector(".history-link")?.href || "" })))()`);
       assert.ok(history.length >= 6, `histórico deveria ter vários itens, veio ${history.length}`);
       assert.ok(history.some((h) => h.name === "Aula E2E Drive.m4a" && h.link.startsWith("https://drive.google.com/")));
+      const driveHistory = history.find((h) => h.name === "Aula E2E Drive.m4a");
+      assert.match(driveHistory.origin, /Da aula: Aula E2E - Boas-vindas - Curso de Python/);
+      assert.match(driveHistory.meta, /720p/);
       assert.ok(history.some((h) => h.name === "Aula E2E Local.m4a" && h.meta.includes("Computador")));
-      return `${history.length} itens no histórico`;
+      return `${history.length} itens no histórico (com origem da aula)`;
     });
 
     // -------------------------------------------------- popup (DOM)
@@ -919,12 +938,20 @@ async function main() {
       await waitFor(() => domEval(popupCdp, `document.readyState === "complete" && !!document.getElementById("captures")`), 8000, "popup carregar", 150);
 
       // Simula a captura da aba do popup (como se o player tivesse tocado nela).
+      const lessonTitle = "Aula 01 - Boas-vindas - Curso de Python";
       await evaluate(optionsCdp, `(async () => {
-        await chrome.storage.session.set({ ${J(`tab_${popupTabId}`)}: { captures: [{ url: ${J(`${hls.base}/aula/audio.m3u8`)}, kind: "audio", ts: Date.now() }] } });
+        await chrome.storage.session.set({ ${J(`tab_${popupTabId}`)}: { captures: [{ url: ${J(`${hls.base}/aula/audio.m3u8`)}, kind: "audio", ts: Date.now(), title: ${J(lessonTitle)}, quality: "720p" }] } });
         return true;
       })()`);
       await waitFor(() => domEval(popupCdp, `document.querySelectorAll("#captures .capture").length === 1 && document.getElementById("empty").hidden`), 8000, "card de captura no popup", 200);
       assert.match(await text(popupCdp, "#captures .capture .pill"), /ÁUDIO/);
+      assert.match(await text(popupCdp, "#captures .capture .pill"), /720p/);
+      assert.equal(await text(popupCdp, "#captures .capture .capture-title"), lessonTitle);
+      assert.match(await text(popupCdp, "#captures .capture .capture-sub"), /O áudio desta aula em 720p/);
+      // A URL crua não aparece mais na interface (só continua no botão Copiar URL).
+      assert.equal(await domEval(popupCdp, `document.querySelectorAll("#captures .capture-url").length`), 0);
+      const capturesText = await text(popupCdp, "#captures");
+      assert.ok(!capturesText.includes("audio.m3u8") && !capturesText.includes("http"), `a captura não deveria mostrar a URL: ${capturesText}`);
       assert.equal(await domEval(popupCdp, `document.getElementById("destLocal").classList.contains("active")`), true);
       assert.match(await text(popupCdp, "#destInfo"), /PastaTeste/);
       assert.equal(await domEval(popupCdp, `document.getElementById("jobs").querySelector(".job.done") !== null || document.getElementById("jobs").querySelector(".jobs-empty") !== null`), true);
@@ -937,13 +964,21 @@ async function main() {
         document.querySelector('#captures [data-action="download"]').click();
         return true;
       })()`);
-      await waitFor(async () => {
+      const finished = await waitFor(async () => {
         const state = await getState(optionsCdp);
         return (state.jobs || []).find((j) => j.name === "Aula pelo Popup" && j.status === "done");
       }, 30000, "download iniciado pelo popup");
-      await waitFor(() => domEval(popupCdp, `(() => { const done = Array.from(document.querySelectorAll("#jobs .job.done .job-name")).map((e) => e.textContent); return done.includes("Aula pelo Popup.m4a"); })()`), 10000, "job concluído aparecer no popup", 250);
+      assert.equal(finished.sourceTitle, lessonTitle, "o job deveria guardar a aula de origem");
+      assert.equal(finished.quality, "720p");
+      const savedHistory = (await getState(optionsCdp)).history[0];
+      assert.equal(savedHistory.sourceTitle, lessonTitle);
+      assert.equal(savedHistory.quality, "720p");
+      await waitFor(() => domEval(popupCdp, `(() => { const done = Array.from(document.querySelectorAll("#jobs .job.done")).map((e) => e.querySelector(".job-name").textContent); return done.includes("Aula pelo Popup.m4a"); })()`), 10000, "job concluído aparecer no popup", 250);
       const status = await text(popupCdp, "#jobs .job.done .job-status");
       assert.equal(status, "Pronto");
+      assert.match(await text(popupCdp, "#jobs .job.done .job-origin"), new RegExp(`Da aula: ${lessonTitle.replace(/[-/\\^$*+?.()|[\]{}]/g, "\\$&")} • 720p`));
+      const jobsText = await text(popupCdp, "#jobs");
+      assert.ok(!jobsText.includes("audio.m3u8") && !jobsText.includes("http"), `a fila não deveria mostrar a URL: ${jobsText}`);
       const file = await opfsFileInfo(optionsCdp, "PastaTeste", "Aula pelo Popup.m4a");
       assert.equal(file.exists, true);
       assert.equal(file.hash, sha256(hls.aula));
