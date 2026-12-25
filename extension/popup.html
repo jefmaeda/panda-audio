@@ -26,10 +26,23 @@
   </header>
 
   <main>
-    <section class="card" aria-label="Áudio desta aba">
+    <section class="card lessons-card" aria-labelledby="lessonsTitle">
       <div class="card-head">
-        <h2>Áudio desta aba</h2>
+        <h2 id="lessonsTitle">Aulas capturadas</h2>
         <span id="tabHost" class="tab-host" title=""></span>
+      </div>
+
+      <div class="search-wrap">
+        <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <label class="sr-only" for="search">Buscar aula por número ou título</label>
+        <input id="search" type="search" placeholder="Buscar por nº ou título — ex.: 10, #10, call 10" autocomplete="off" spellcheck="false" enterkeyhint="search">
+        <button id="clearSearch" class="clear-search" type="button" aria-label="Limpar busca" title="Limpar busca" hidden>
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <div id="searchMeta" class="search-meta" aria-live="polite" hidden>
+        <span id="searchCount" class="search-count"></span>
+        <span class="search-hint">A busca vale para Áudios e Playlist mestre e só encontra aulas já carregadas neste navegador.</span>
       </div>
 
       <div class="tabs" role="tablist" aria-label="Tipo de captura">
@@ -42,15 +55,15 @@
       </div>
 
       <div id="masterInfo" class="master-info" hidden>
-        A playlist mestre é o índice do player: aponta para o áudio e o vídeo, mas não tem som. Você não precisa dela para baixar; use só se o áudio direto não aparecer.
+        A playlist mestre é o índice do player: aponta para o áudio e o vídeo e não tem som próprio. Baixar por aqui segue para a faixa de áudio na qualidade escolhida; o caminho normal é a aba Áudios.
       </div>
 
       <div id="empty" class="empty">
-        <strong id="emptyTitle">Nada capturado nesta aba ainda.</strong>
-        <span id="emptyText">Dê play na aula e espere o vídeo carregar. Se o áudio já estava tocando, recarregue a página.</span>
+        <strong id="emptyTitle">Nenhuma aula capturada ainda.</strong>
+        <span id="emptyText">Abra uma aula da Panda e dê play: ela aparece aqui com título, miniatura e as qualidades de áudio. A lista fica salva neste navegador.</span>
       </div>
 
-      <div id="captures" class="captures" role="tabpanel" aria-labelledby="tabAudio"></div>
+      <div id="captures" class="captures" role="tabpanel" aria-labelledby="tabAudio" aria-live="polite"></div>
 
       <div class="field">
         <label for="name">Nome do arquivo</label>

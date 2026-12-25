@@ -51,21 +51,46 @@ test("parsePandaOEmbed tira sufixo de vídeo, valida miniatura e arredonda dura�
     thumbnail: "https://cdn.pandavideo.com/vz-x/thumb.jpg",
     duration: 726,
     author: "Expert João",
+    uploadDate: "",
+    videoHls: "",
   });
 });
 
 test("parsePandaOEmbed usa fallback seguro quando campos vêm inválidos ou vazios", () => {
   const meta = parsePandaOEmbed({ title: "Aula 01.mp4", thumbnail_url: "javascript:alert(1)", duration: -5 });
-  assert.deepEqual(meta, { title: "Aula 01", thumbnail: "", duration: 0, author: "" });
+  assert.deepEqual(meta, { title: "Aula 01", thumbnail: "", duration: 0, author: "", uploadDate: "", videoHls: "" });
   assert.equal(parsePandaOEmbed({ title: "   ", thumbnail_url: "https://cdn.exemplo.com/a.jpg" }), null);
   assert.deepEqual(parsePandaOEmbed({ title: "Aula 01", thumbnail_url: "ftp://cdn.exemplo.com/a.jpg" }), {
     title: "Aula 01",
     thumbnail: "",
     duration: 0,
     author: "",
+    uploadDate: "",
+    videoHls: "",
   });
   assert.equal(parsePandaOEmbed(null), null);
   assert.equal(parsePandaOEmbed("texto"), null);
+});
+
+test("parsePandaOEmbed lê upload_date e video_hls oficiais da gravação", () => {
+  const id = "c5f04069-1eb8-4a86-b709-724a6692f235";
+  const meta = parsePandaOEmbed({
+    title: "CALL #265 | TESTE, CPA, CAMPANHA E OFERTA COM EXPERT JOÃO",
+    thumbnail_url: "https://thumbs.tv.pandavideo.com.br/vz-e8c5769c-5b3/0acf65a6.png",
+    duration: 4766,
+    upload_date: "2026-12-22T18:07:34.000Z",
+    video_hls: `https://b-vz-e8c5769c-5b3.tv.pandavideo.com.br/${id}/playlist.m3u8`,
+  });
+  assert.equal(meta.title, "CALL #265 | TESTE, CPA, CAMPANHA E OFERTA COM EXPERT JOÃO");
+  assert.equal(meta.duration, 4766);
+  assert.equal(meta.uploadDate, "2026-12-22T18:07:34.000Z");
+  assert.equal(meta.videoHls, `https://b-vz-e8c5769c-5b3.tv.pandavideo.com.br/${id}/playlist.m3u8`);
+
+  // Aceita também timestamp em segundos e rejeita HLS de outro protocolo.
+  const segundos = parsePandaOEmbed({ title: "Aula 10", upload_date: 1797962854, video_hls: "javascript:alert(1)" });
+  assert.equal(segundos.uploadDate, "2026-12-22T18:07:34.000Z");
+  assert.equal(segundos.videoHls, "");
+  assert.equal(parsePandaOEmbed({ title: "Aula 10", upload_date: "data inválida" }).uploadDate, "");
 });
 
 test("fetchPandaMetadata consulta o oEmbed oficial e devolve título, miniatura e duração", async () => {
@@ -77,6 +102,8 @@ test("fetchPandaMetadata consulta o oEmbed oficial e devolve título, miniatura 
       thumbnail_url: "https://cdn.pandavideo.com/thumb.jpg",
       duration: 726,
       author_name: "Expert João",
+      upload_date: "2026-12-22T18:07:34.000Z",
+      video_hls: MASTER_URL,
     });
   };
   const meta = await fetchPandaMetadata(AUDIO_URL, { fetchImpl });
@@ -86,6 +113,8 @@ test("fetchPandaMetadata consulta o oEmbed oficial e devolve título, miniatura 
   assert.equal(meta.thumbnail, "https://cdn.pandavideo.com/thumb.jpg");
   assert.equal(meta.duration, 726);
   assert.equal(meta.author, "Expert João");
+  assert.equal(meta.uploadDate, "2026-12-22T18:07:34.000Z");
+  assert.equal(meta.videoHls, MASTER_URL);
 });
 
 test("fetchPandaMetadata tenta a URL original quando o player oficial responde com erro", async () => {

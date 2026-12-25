@@ -11,6 +11,7 @@ import {
   parseByterange,
   isMasterPlaylist,
   parseMaster,
+  parseMasterAudioVariants,
   parseMedia,
   planDownload,
   loadMediaInfo,
@@ -117,6 +118,47 @@ video.m3u8
 `;
   assert.equal(isMasterPlaylist(master), true);
   assert.equal(parseMaster(master, "https://cdn.exemplo.com/aula/master.m3u8"), "https://cdn.exemplo.com/aula/audio.m3u8");
+});
+
+test("parseMasterAudioVariants lê as faixas de áudio 360p/480p/720p da mestre da Panda", () => {
+  const master = `#EXTM3U
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud-360p",NAME="360p",LANGUAGE="por",DEFAULT=NO,URI="360p/audio.m3u8"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud-480p",NAME="480p",LANGUAGE="por",DEFAULT=NO,URI="480p/audio.m3u8"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud-720p",NAME="720p",LANGUAGE="por",DEFAULT=YES,URI="720p/audio.m3u8"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud-720p",NAME="720p",URI="720p/audio.m3u8"
+#EXT-X-STREAM-INF:BANDWIDTH=1800000,AUDIO="aud-720p"
+video.m3u8
+`;
+  const base = "https://b-vz-e8c5769c-5b3.tv.pandavideo.com.br/abc/playlist.m3u8";
+  const variants = parseMasterAudioVariants(master, base);
+  assert.deepEqual(
+    variants.map((v) => [v.quality, v.url, v.name, v.language, v.default]),
+    [
+      ["360p", "https://b-vz-e8c5769c-5b3.tv.pandavideo.com.br/abc/360p/audio.m3u8", "360p", "por", false],
+      ["480p", "https://b-vz-e8c5769c-5b3.tv.pandavideo.com.br/abc/480p/audio.m3u8", "480p", "por", false],
+      ["720p", "https://b-vz-e8c5769c-5b3.tv.pandavideo.com.br/abc/720p/audio.m3u8", "720p", "por", true],
+    ],
+    "a faixa repetida não deve duplicar e a qualidade sai do caminho ou do GROUP-ID/NAME"
+  );
+});
+
+test("parseMaster usa a qualidade pedida ou a melhor faixa de áudio disponível", () => {
+  const master = `#EXTM3U
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud-360p",NAME="360p",URI="360p/audio.m3u8"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud-480p",NAME="480p",URI="480p/audio.m3u8"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud-720p",NAME="720p",URI="720p/audio.m3u8"
+#EXT-X-STREAM-INF:BANDWIDTH=1800000,AUDIO="aud-720p"
+video.m3u8
+`;
+  const base = "https://b-vz-e8c5769c-5b3.tv.pandavideo.com.br/abc/playlist.m3u8";
+  assert.equal(parseMaster(master, base), "https://b-vz-e8c5769c-5b3.tv.pandavideo.com.br/abc/720p/audio.m3u8");
+  assert.equal(parseMaster(master, base, { quality: "360p" }), "https://b-vz-e8c5769c-5b3.tv.pandavideo.com.br/abc/360p/audio.m3u8");
+  assert.equal(parseMaster(master, base, { quality: "480P" }), "https://b-vz-e8c5769c-5b3.tv.pandavideo.com.br/abc/480p/audio.m3u8");
+  assert.equal(
+    parseMaster(master, base, { quality: "1080p" }),
+    "https://b-vz-e8c5769c-5b3.tv.pandavideo.com.br/abc/720p/audio.m3u8",
+    "qualidade ausente cai na melhor disponível"
+  );
 });
 
 test("parseMaster usa a primeira variante quando não há faixa de áudio", () => {
@@ -315,6 +357,45 @@ video.m3u8
     const again = await downloadMedia(info, plan, done, { resume: { offset: file.byteLength } });
     assert.equal(again.downloaded, file.byteLength);
     assert.equal(requests.filter((r) => r.url === "/aula/audio.m4s").length, 0);
+  } finally {
+    await close();
+  }
+});
+
+test("loadMediaInfo respeita a qualidade escolhida ao seguir a playlist mestre", async () => {
+  const { base, close } = await withServer((req, res) => {
+    const send = (body) => {
+      res.writeHead(200, { "Content-Type": "application/vnd.apple.mpegurl" });
+      res.end(body);
+    };
+    if (req.url === "/aula/master.m3u8") {
+      send(`#EXTM3U
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud-360p",NAME="360p",URI="360p/audio.m3u8"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud-480p",NAME="480p",URI="480p/audio.m3u8"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud-720p",NAME="720p",URI="720p/audio.m3u8"
+#EXT-X-STREAM-INF:BANDWIDTH=1800000,AUDIO="aud-720p"
+video.m3u8
+`);
+      return;
+    }
+    const match = /^\/aula\/(360|480|720)p\/audio\.m3u8$/.exec(req.url);
+    if (match) {
+      const dur = match[1] === "720" ? 6 : match[1] === "480" ? 4 : 2;
+      send(`#EXTM3U\n#EXT-X-TARGETDURATION:${dur}\n#EXTINF:${dur}.0,\nsegment.m4s\n#EXT-X-ENDLIST\n`);
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+  try {
+    const best = await loadMediaInfo(`${base}/aula/master.m3u8`);
+    assert.equal(best.duration, 6);
+    assert.equal(best.mediaUrl, `${base}/aula/720p/segment.m4s`);
+    const wanted = await loadMediaInfo(`${base}/aula/master.m3u8`, { quality: "480p" });
+    assert.equal(wanted.duration, 4);
+    assert.equal(wanted.mediaUrl, `${base}/aula/480p/segment.m4s`);
+    const missing = await loadMediaInfo(`${base}/aula/master.m3u8`, { quality: "1080p" });
+    assert.equal(missing.duration, 6, "qualidade indisponível cai na melhor");
   } finally {
     await close();
   }

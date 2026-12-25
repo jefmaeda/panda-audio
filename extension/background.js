@@ -14,10 +14,9 @@ import {
   getHistory,
   addHistory,
   clearHistory,
-  getCaptures,
-  clearCaptures,
+  getCatalog,
+  saveCatalog,
   clearDriveAuth,
-  captureKey,
 } from "./lib/store.js";
 import { getAccessToken, refreshAccessToken, getRedirectUri, getDriveStatus, OAuthError } from "./lib/oauth.js";
 import { ensureFolder, getFile, listFolders, DriveError } from "./lib/drive.js";
@@ -30,25 +29,40 @@ import {
   errorMessage,
   cleanTitle,
   audioQuality,
-  recordingInfo,
+  parsePandaEmbed,
 } from "./lib/util.js";
-import { isMasterPlaylist, parseMaster } from "./lib/hls.js";
+import { isMasterPlaylist, parseMaster, parseMasterAudioVariants } from "./lib/hls.js";
 import {
   fetchPandaMetadata,
   canResolveMetadata,
   PANDA_OEMBED_URL,
   METADATA_TTL_MS,
 } from "./lib/metadata.js";
+import {
+  addLessonEmbed,
+  addLessonCapture,
+  applyLessonMetadata,
+  mergeLessonVariants,
+  setLessonDuration,
+  sortLessons,
+  lessonQualities,
+  lessonMasterCandidates,
+  firstAudioUrl,
+  lessonNumber,
+  VARIANTS_TTL_MS,
+} from "./lib/captures.js";
 
-const MAX_CAPTURES = 12;
 const OFFSCREEN_URL = "offscreen.html";
 const META_CACHE_PREFIX = "recordingMeta:";
 const META_FAILURE_TTL_MS = 60 * 1000;
 
-// Metadados em memória do service worker: evita consultas repetidas enquanto
-// uma busca está em andamento ou acabou de falhar (rede fora, por exemplo).
+// Estado em memória do service worker: evita consultas repetidas enquanto uma
+// busca está em andamento ou acabou de falhar (rede fora, por exemplo).
 const metaInFlight = new Map();
 const metaFailedAt = new Map();
+const variantsInFlight = new Map();
+const variantsFailedAt = new Map();
+const durationInFlight = new Map();
 
 // ---------------------------------------------------------------------------
 // Captura de playlists .m3u8 (somente leitura; não altera nem bloqueia nada)
@@ -68,14 +82,25 @@ function classify(url) {
   return "master";
 }
 
-// As gravações em chrome.storage.session são serializadas: várias playlists da
-// mesma página chegam quase juntas (master, audio e video) e, sem a fila, uma
-// escrita poderia apagar a outra.
+// As gravações do catálogo em chrome.storage.local são serializadas: várias
+// playlists da mesma página chegam quase juntas (master, audio e video) e, sem
+// a fila, uma escrita poderia apagar a outra.
 let captureOps = Promise.resolve();
 
 function enqueueCapture(task) {
   captureOps = captureOps.then(task, task).catch(() => {});
   return captureOps;
+}
+
+// Lê o catálogo, aplica a alteração e salva, tudo dentro da fila. Devolve o
+// resultado da alteração (não o catálogo inteiro).
+function mutateCatalog(mutator) {
+  return enqueueCapture(async () => {
+    const catalog = await getCatalog();
+    const result = await mutator(catalog);
+    const saved = await saveCatalog(catalog);
+    return { result, catalog: saved };
+  });
 }
 
 // Lê a duração (em segundos) direto das playlists, sem baixar o áudio: a
@@ -134,21 +159,27 @@ async function fetchPlaylistDuration(url) {
   }
 }
 
-async function enrichCaptureDuration(tabId, url) {
-  const duration = await fetchPlaylistDuration(url);
-  if (!duration) return;
-  await enqueueCapture(async () => {
-    const key = captureKey(tabId);
-    const data = await chrome.storage.session.get(key);
-    const list = (data[key] && data[key].captures) || [];
-    let changed = false;
-    const next = list.map((item) => {
-      if (item.url !== url || item.duration === duration) return item;
-      changed = true;
-      return { ...item, duration };
+// Sem metadados oficiais, lê a duração direto da playlist como apoio visual
+// (uma vez por aula; o valor oficial do oEmbed tem prioridade quando chega).
+async function ensureDuration(key, url) {
+  if (!key || !isHttpUrl(url)) return 0;
+  if (durationInFlight.has(key)) return durationInFlight.get(key);
+  const task = (async () => {
+    const duration = await fetchPlaylistDuration(url);
+    if (!duration) return 0;
+    await mutateCatalog((catalog) => {
+      if (!catalog[key]) return null;
+      setLessonDuration(catalog, key, duration);
+      return duration;
     });
-    if (changed) await chrome.storage.session.set({ [key]: { captures: next } });
-  });
+    return duration;
+  })()
+    .catch(() => 0)
+    .finally(() => {
+      if (durationInFlight.get(key) === task) durationInFlight.delete(key);
+    });
+  durationInFlight.set(key, task);
+  return task;
 }
 
 function metadataOptions(settings) {
@@ -170,6 +201,8 @@ async function readMetadataCache(key) {
       thumbnail: isHttpUrl(entry.thumbnail) ? entry.thumbnail : "",
       duration: Number(entry.duration) || 0,
       author: cleanTitle(entry.author || ""),
+      uploadDate: typeof entry.uploadDate === "string" ? entry.uploadDate : "",
+      videoHls: isHttpUrl(entry.videoHls) ? entry.videoHls : "",
     };
   } catch (e) {
     return null;
@@ -185,6 +218,8 @@ async function writeMetadataCache(key, meta) {
         thumbnail: meta.thumbnail || "",
         duration: Number(meta.duration) || 0,
         author: meta.author || "",
+        uploadDate: meta.uploadDate || "",
+        videoHls: meta.videoHls || "",
         fetchedAt: Date.now(),
       },
     });
@@ -193,51 +228,45 @@ async function writeMetadataCache(key, meta) {
   }
 }
 
-async function applyMetadataToTab(tabId, key, meta) {
-  if (tabId === undefined || tabId === null || !key || !meta) return;
-  await enqueueCapture(async () => {
-    const storageKey = captureKey(tabId);
-    const data = await chrome.storage.session.get(storageKey);
-    const list = (data[storageKey] && data[storageKey].captures) || [];
-    let changed = false;
-    const next = list.map((item) => {
-      if (recordingInfo(item.url).key !== key) return item;
-      const patch = {};
-      if (meta.title && item.title !== meta.title) patch.title = meta.title;
-      if (meta.thumbnail && item.thumbnail !== meta.thumbnail) patch.thumbnail = meta.thumbnail;
-      if (meta.duration && Number(item.duration) !== meta.duration) patch.duration = meta.duration;
-      if (meta.author && item.author !== meta.author) patch.author = meta.author;
-      if (item.metaSource !== "panda") patch.metaSource = "panda";
-      if (!Object.keys(patch).length) return item;
-      changed = true;
-      return { ...item, ...patch };
-    });
-    if (changed) await chrome.storage.session.set({ [storageKey]: { captures: next } });
+async function applyMetadata(key, meta) {
+  if (!key || !meta) return null;
+  const out = await mutateCatalog((catalog) => {
+    if (!catalog[key]) return null;
+    return applyLessonMetadata(catalog, key, meta, Date.now());
   });
+  return out ? out.result : null;
 }
 
-// Busca (ou lê do cache) os metadados oficiais de uma gravação e aplica em
-// todas as capturas daquela gravação na aba (áudio e playlist mestre). Nunca
-// lança erro para não atrapalhar a captura nem o download.
-async function ensureMetadata(tabId, url, settings) {
-  const key = recordingInfo(url).key;
-  if (!key || tabId === undefined || tabId === null) return null;
+// Busca (ou lê do cache) os metadados oficiais de uma gravação e aplica na
+// aula do catálogo. Nunca lança erro para não atrapalhar a captura nem o
+// download. `force` é usado pelo botão de atualizar para tentar de novo o que
+// falhou antes (rede fora, por exemplo).
+async function ensureMetadata(key, url, settings, options = {}) {
+  if (!key || !isHttpUrl(url)) return null;
   const activeSettings = settings || (await getSettings());
-  const options = metadataOptions(activeSettings);
-  if (!canResolveMetadata(url, options)) return null;
+  const metaOptions = metadataOptions(activeSettings);
+  if (!canResolveMetadata(url, metaOptions)) return null;
 
-  const failedAt = metaFailedAt.get(key) || 0;
-  if (failedAt && Date.now() - failedAt < META_FAILURE_TTL_MS) return null;
+  const force = Boolean(options.force);
+  if (!force) {
+    const failedAt = metaFailedAt.get(key) || 0;
+    if (failedAt && Date.now() - failedAt < META_FAILURE_TTL_MS) return null;
+  }
 
   let task = metaInFlight.get(key);
   if (!task) {
     task = (async () => {
       const cached = await readMetadataCache(key);
       if (cached) return cached;
-      const meta = await fetchPandaMetadata(url, {
-        base: options.base,
-        allowAnyHost: options.allowAnyHost,
-      });
+      let meta = null;
+      try {
+        meta = await fetchPandaMetadata(url, {
+          base: metaOptions.base,
+          allowAnyHost: metaOptions.allowAnyHost,
+        });
+      } catch (e) {
+        meta = null;
+      }
       if (meta) {
         metaFailedAt.delete(key);
         await writeMetadataCache(key, meta);
@@ -257,80 +286,187 @@ async function ensureMetadata(tabId, url, settings) {
   }
 
   const meta = await task;
-  if (meta) await applyMetadataToTab(tabId, key, meta);
+  if (!meta) {
+    // Sem oEmbed: ao menos tenta a duração lida da playlist, se ainda falta.
+    const catalog = await getCatalog();
+    const lesson = catalog[key];
+    if (lesson && !lesson.duration) {
+      const durUrl = lesson.masterUrl || lesson.videoHls || firstAudioUrl(lesson);
+      if (durUrl) ensureDuration(key, durUrl).catch(() => {});
+    }
+    return null;
+  }
+  await applyMetadata(key, meta);
+  if (meta.videoHls) ensureVariants(key, [meta.videoHls]).catch(() => {});
   return meta;
 }
 
-async function addCapture(tabId, url, kind) {
-  const key = captureKey(tabId);
-  let capture = null;
-  try {
-    const data = await chrome.storage.session.get(key);
-    const list = (data[key] && data[key].captures) || [];
-    let title = "";
-    try {
-      const tab = await chrome.tabs.get(tabId);
-      title = cleanTitle(tab && tab.title);
-    } catch (e) {
-      // Aba fechou ou não está acessível: guarda a captura sem título.
-    }
-    const previous = list.find((item) => item.url === url);
-    const filtered = list.filter((item) => item.url !== url);
-    capture = { url, kind, ts: Date.now(), title, pageTitle: title, quality: audioQuality(url) };
-    if (previous) {
-      if (Number(previous.duration) > 0) capture.duration = Number(previous.duration);
-      if (previous.metaSource === "panda" && previous.title) {
-        capture.title = previous.title;
-        capture.metaSource = "panda";
-        if (previous.thumbnail) capture.thumbnail = previous.thumbnail;
-        if (previous.author) capture.author = previous.author;
-      }
-      if (previous.pageTitle) capture.pageTitle = previous.pageTitle;
-    }
-    filtered.unshift(capture);
-    if (filtered.length > MAX_CAPTURES) filtered.length = MAX_CAPTURES;
-    await chrome.storage.session.set({ [key]: { captures: filtered } });
-  } catch (e) {
-    // A aba pode ter fechado no meio; ignora.
-    return;
-  }
+// Lê a playlist mestre (preferindo a oficial do oEmbed, estável) e guarda as
+// faixas de áudio (360p/480p/720p...) como qualidades da mesma aula.
+async function ensureVariants(key, candidates) {
+  const list = Array.from(
+    new Set((Array.isArray(candidates) ? candidates : [candidates]).filter((url) => isHttpUrl(url)))
+  );
+  if (!key || !list.length) return 0;
+  if (variantsInFlight.has(key)) return variantsInFlight.get(key);
 
-  if (capture.metaSource === "panda") return;
-  // Tenta primeiro os metadados oficiais (título, capa e duração). Se não
-  // houver, mantém a duração lida direto da playlist como apoio.
-  ensureMetadata(tabId, url)
-    .then((meta) => {
-      if (!meta && !capture.duration) return enrichCaptureDuration(tabId, url);
-      return null;
+  const task = (async () => {
+    let anyOk = false;
+    let found = 0;
+    for (const url of list) {
+      let text = "";
+      try {
+        text = await fetchPlaylistText(url);
+      } catch (e) {
+        text = "";
+      }
+      if (!text) continue;
+      anyOk = true;
+      const ts = Date.now();
+      if (isMasterPlaylist(text)) {
+        let variants = [];
+        try {
+          variants = parseMasterAudioVariants(text, url);
+        } catch (e) {
+          variants = [];
+        }
+        if (variants.length) {
+          await mutateCatalog((catalog) => {
+            if (!catalog[key]) return null;
+            return mergeLessonVariants(catalog, key, variants, ts);
+          });
+          found = variants.length;
+          break;
+        }
+      }
+      // Não é uma mestre (ou não trouxe faixas): registra a tentativa para
+      // não repetir a consulta a cada atualização do popup.
+      await mutateCatalog((catalog) => {
+        if (catalog[key]) catalog[key].variantsAt = ts;
+      });
+      break;
+    }
+    if (anyOk) variantsFailedAt.delete(key);
+    else variantsFailedAt.set(key, Date.now());
+    return found;
+  })()
+    .catch(() => {
+      variantsFailedAt.set(key, Date.now());
+      return 0;
     })
-    .catch(() => {});
+    .finally(() => {
+      if (variantsInFlight.get(key) === task) variantsInFlight.delete(key);
+    });
+  variantsInFlight.set(key, task);
+  return task;
+}
+
+function firstLessonUrl(lesson) {
+  return (
+    (lesson && (lesson.metaUrl || lesson.videoHls || lesson.masterUrl || firstAudioUrl(lesson))) || ""
+  );
+}
+
+// Registra a aula assim que o player incorporado da Panda é aberto, antes de
+// qualquer áudio ser pedido.
+async function registerEmbed(embed) {
+  const out = await mutateCatalog((catalog) => {
+    const lesson = addLessonEmbed(
+      catalog,
+      { key: embed.key, id: embed.id, zone: embed.zone, metaUrl: embed.embedUrl },
+      Date.now()
+    );
+    return lesson ? lesson.key : "";
+  });
+  const key = out && out.result;
+  const lesson = key && out.catalog ? out.catalog[key] : null;
+  if (!lesson) return null;
+  return { key, url: embed.embedUrl, lesson };
+}
+
+// Registra a captura de audio.m3u8 ou da playlist mestre dentro da aula já
+// existente (ou cria a aula). Cada qualidade vira uma variante da mesma aula.
+async function addCapture(tabId, url, kind) {
+  let pageTitle = "";
+  try {
+    const tab = await chrome.tabs.get(tabId);
+    pageTitle = cleanTitle(tab && tab.title);
+  } catch (e) {
+    // A aba pode ter fechado no meio; guarda a captura sem título de página.
+  }
+  const out = await mutateCatalog((catalog) => {
+    const lesson = addLessonCapture(
+      catalog,
+      { url, kind, quality: audioQuality(url), pageTitle },
+      Date.now()
+    );
+    return lesson ? lesson.key : "";
+  });
+  const key = out && out.result;
+  const lesson = key && out.catalog ? out.catalog[key] : null;
+  if (!lesson) return null;
+  return { key, url, kind, lesson };
+}
+
+// Trabalho de rede disparado depois de guardar a captura (fora da fila de
+// escrita, para não atrasar as próximas playlists que chegarem).
+function afterLessonCapture(entry) {
+  if (!entry || !entry.key) return;
+  const { key, lesson, url, kind } = entry;
+  const metaUrl = firstLessonUrl(lesson) || url;
+  const masterUrls = lessonMasterCandidates(lesson);
+  const staleVariants = !lesson.variantsAt || Date.now() - lesson.variantsAt > VARIANTS_TTL_MS;
+
+  const tasks = [ensureMetadata(key, metaUrl)];
+  if (masterUrls.length && staleVariants) tasks.push(ensureVariants(key, masterUrls));
+  if (!lesson.duration) {
+    const durUrl = kind === "master" ? masterUrls[0] || url : url;
+    tasks.push(ensureDuration(key, durUrl));
+  }
+  Promise.allSettled(tasks).catch(() => {});
+}
+
+function afterLessonEmbed(entry) {
+  if (!entry || !entry.key) return;
+  const { key, lesson, url } = entry;
+  const tasks = [ensureMetadata(key, url || firstLessonUrl(lesson))];
+  const masterUrls = lessonMasterCandidates(lesson);
+  if (masterUrls.length) tasks.push(ensureVariants(key, masterUrls));
+  Promise.allSettled(tasks).catch(() => {});
 }
 
 chrome.webRequest.onBeforeRequest.addListener(
   (details) => {
     if (details.tabId < 0) return;
 
-    // Navegou para outra página: começa a lista da aba do zero.
-    if (details.type === "main_frame") {
-      enqueueCapture(() => clearCaptures(details.tabId));
+    // O player da Panda aparece antes do play: já registra a aula e busca os
+    // metadados oficiais (título, miniatura, data e faixas de áudio).
+    const embed = parsePandaEmbed(details.url);
+    if (embed) {
+      // registerEmbed/addCapture já entram na fila de escrita (mutateCatalog);
+      // enfileirar de novo aqui travaria a fila esperando a si mesma.
+      registerEmbed(embed)
+        .then((entry) => {
+          if (entry) afterLessonEmbed(entry);
+        })
+        .catch(() => {});
       return;
     }
 
     if (!isM3u8(details.url)) return;
     const kind = classify(details.url);
     if (kind === "video") return; // só interessa áudio (ou playlist mestre)
-    enqueueCapture(() => addCapture(details.tabId, details.url, kind));
+    addCapture(details.tabId, details.url, kind)
+      .then((entry) => {
+        if (entry) afterLessonCapture(entry);
+      })
+      .catch(() => {});
   },
   { urls: ["<all_urls>"] }
 );
 
-chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
-  if (changeInfo.url) enqueueCapture(() => clearCaptures(tabId));
-});
-
-chrome.tabs.onRemoved.addListener((tabId) => {
-  enqueueCapture(() => clearCaptures(tabId));
-});
+// Navegar, recarregar ou fechar a aba não apaga mais nada: o catálogo de aulas
+// fica em chrome.storage.local e só perde as mais antigas acima do limite.
 
 // ---------------------------------------------------------------------------
 // Offscreen document (download em segundo plano)
@@ -931,38 +1067,94 @@ async function saveSettingsFromPage(patch) {
   return { ok: true, settings, scopeChanged };
 }
 
-async function getState() {
+function metaStateFor(lesson, metaOptions, now, retryPending, clearFailure) {
+  const metaUrl = firstLessonUrl(lesson);
+  const hasMeta = lesson.metaSource === "panda" && Boolean(lesson.title);
+  const stale = Boolean(lesson.metaFetchedAt) && now - lesson.metaFetchedAt > METADATA_TTL_MS;
+  const resolvable = Boolean(metaUrl) && canResolveMetadata(metaUrl, metaOptions);
+  if (clearFailure) metaFailedAt.delete(lesson.key);
+  const failedAt = metaFailedAt.get(lesson.key) || 0;
+  const failedRecently = failedAt > 0 && now - failedAt < META_FAILURE_TTL_MS;
+  const needs = (!hasMeta || stale) && resolvable;
+  const inFlight = metaInFlight.has(lesson.key);
+  return {
+    metaUrl,
+    metaPending: needs && (inFlight || !failedRecently),
+    shouldFetch: needs && !inFlight && (!failedRecently || retryPending),
+  };
+}
+
+function variantsStateFor(lesson, now, retryPending, clearFailure) {
+  const masterUrls = lessonMasterCandidates(lesson);
+  if (clearFailure) variantsFailedAt.delete(lesson.key);
+  const failedAt = variantsFailedAt.get(lesson.key) || 0;
+  const failedRecently = failedAt > 0 && now - failedAt < VARIANTS_TTL_MS;
+  const stale = !lesson.variantsAt || now - lesson.variantsAt > VARIANTS_TTL_MS;
+  return {
+    masterUrls,
+    shouldFetch:
+      masterUrls.length > 0 &&
+      stale &&
+      !variantsInFlight.has(lesson.key) &&
+      (!failedRecently || retryPending),
+  };
+}
+
+function publicLesson(lesson, metaPending) {
+  const qualities = lessonQualities(lesson).map(({ quality, url }) => ({ quality, url }));
+  return {
+    key: lesson.key,
+    title: lesson.title || "",
+    thumbnail: isHttpUrl(lesson.thumbnail) ? lesson.thumbnail : "",
+    duration: Number(lesson.duration) || 0,
+    author: lesson.author || "",
+    uploadDate: lesson.uploadDate || "",
+    metaSource: lesson.metaSource === "panda" ? "panda" : "",
+    metaPending: Boolean(metaPending),
+    qualities,
+    bestQuality: qualities.length ? qualities[0].quality : "",
+    masterUrl: lesson.videoHls || lesson.masterUrl || "",
+    number: lessonNumber(lesson.title),
+  };
+}
+
+async function getState(msg = {}) {
   await recover();
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  const settings = await getSettings();
-  const jobs = await getJobs();
-  const history = await getHistory();
-  const rawCaptures = tab ? await getCaptures(tab.id) : [];
+  const retryPending = Boolean(msg && msg.retryPending);
+  const [tabList, settings, jobs, history] = await Promise.all([
+    chrome.tabs.query({ active: true, currentWindow: true }).catch(() => []),
+    getSettings(),
+    getJobs(),
+    getHistory(),
+  ]);
+  const tab = tabList && tabList[0] ? tabList[0] : null;
   const metaOptions = metadataOptions(settings);
-  const captures = [];
-  for (const capture of rawCaptures) {
-    const title = cleanTitle(capture.title) || "";
-    const key = recordingInfo(capture.url).key;
-    const hasMeta = capture.metaSource === "panda" && Boolean(title);
-    const resolvable = canResolveMetadata(capture.url, metaOptions);
-    const failedAt = key ? metaFailedAt.get(key) || 0 : 0;
-    const failedRecently = failedAt > 0 && Date.now() - failedAt < META_FAILURE_TTL_MS;
-    const metaPending = !hasMeta && resolvable && (metaInFlight.has(key) || !failedRecently);
-    if (tab && !hasMeta && resolvable && !metaInFlight.has(key) && !failedRecently) {
-      // Capturas antigas (ou feitas antes do service worker acordar) também
-      // ganham os metadados; a próxima atualização do popup já mostra o título.
-      ensureMetadata(tab.id, capture.url, settings).catch(() => {});
+  let catalog = await getCatalog();
+  const now = Date.now();
+  const pendingTasks = [];
+
+  for (const lesson of Object.values(catalog)) {
+    const metaInfo = metaStateFor(lesson, metaOptions, now, retryPending, retryPending);
+    if (metaInfo.shouldFetch) {
+      pendingTasks.push(ensureMetadata(lesson.key, metaInfo.metaUrl, settings, { force: retryPending }));
     }
-    captures.push({
-      ...capture,
-      title,
-      quality: capture.quality || audioQuality(capture.url),
-      duration: Number(capture.duration) || 0,
-      thumbnail: isHttpUrl(capture.thumbnail) ? capture.thumbnail : "",
-      author: cleanTitle(capture.author || ""),
-      metaPending,
-    });
+    const variantsInfo = variantsStateFor(lesson, now, retryPending, retryPending);
+    if (variantsInfo.shouldFetch) {
+      pendingTasks.push(ensureVariants(lesson.key, variantsInfo.masterUrls));
+    }
   }
+
+  // O botão de atualizar espera um pouco os metadados que estavam pendentes
+  // (no máximo 1,5 s) para a lista já voltar com os títulos novos.
+  if (retryPending && pendingTasks.length) {
+    await Promise.race([Promise.allSettled(pendingTasks), sleep(1500)]);
+    catalog = await getCatalog();
+  }
+
+  const lessons = sortLessons(Object.values(catalog)).map((lesson) => {
+    const metaInfo = metaStateFor(lesson, metaOptions, now, false, false);
+    return publicLesson(lesson, metaInfo.metaPending);
+  });
   const drive = await getDriveStatus();
 
   // Se ficou algum job na fila (ex.: Chrome reaberto), garante que ele ande.
@@ -971,7 +1163,7 @@ async function getState() {
   return {
     ok: true,
     tab: tab ? { id: tab.id, title: tab.title || "", url: tab.url || "" } : null,
-    captures,
+    lessons,
     settings,
     jobs: jobs.slice(0, 40),
     history: history.slice(0, 20),
@@ -985,7 +1177,7 @@ async function getState() {
 async function handleMessage(msg) {
   switch (msg.type) {
     case "get-state":
-      return getState();
+      return getState(msg);
     case "start-job":
       return startJob(msg);
     case "cancel-job":

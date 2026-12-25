@@ -1,7 +1,8 @@
 // Armazenamento da extensão: configurações, fila, histórico, token do Drive e
-// capturas por aba. Usa chrome.storage.local (persistente) e session (por sessão).
+// catálogo de aulas. Usa chrome.storage.local (persistente) e session (por sessão).
 
 import { deepMerge, randomId, sanitizeName, formatBytes } from "./util.js";
+import { normalizeCatalog, pruneCatalog, MAX_LESSONS } from "./captures.js";
 
 export const DEFAULT_SETTINGS = {
   version: 2,
@@ -147,31 +148,24 @@ export function historySummary(entry) {
 }
 
 // ---------------------------------------------------------------------------
-// Capturas de áudio por aba (chrome.storage.session)
+// Catálogo de aulas capturadas (chrome.storage.local, persistente)
 // ---------------------------------------------------------------------------
 
-export function captureKey(tabId) {
-  return `tab_${tabId}`;
-}
+export const CATALOG_KEY = "lessonCatalog";
 
-export async function getCaptures(tabId) {
-  if (tabId === undefined || tabId === null) return [];
-  const key = captureKey(tabId);
+export async function getCatalog() {
   try {
-    const data = await chrome.storage.session.get(key);
-    return (data[key] && data[key].captures) || [];
+    const data = await chrome.storage.local.get(CATALOG_KEY);
+    return normalizeCatalog(data[CATALOG_KEY]);
   } catch (e) {
-    return [];
+    return {};
   }
 }
 
-export async function clearCaptures(tabId) {
-  if (tabId === undefined || tabId === null) return;
-  try {
-    await chrome.storage.session.remove(captureKey(tabId));
-  } catch (e) {
-    // A aba pode já ter fechado; ignora.
-  }
+export async function saveCatalog(catalog) {
+  const pruned = pruneCatalog(normalizeCatalog(catalog), MAX_LESSONS);
+  await chrome.storage.local.set({ [CATALOG_KEY]: pruned });
+  return pruned;
 }
 
 export { sanitizeName };

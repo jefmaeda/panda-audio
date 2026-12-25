@@ -7,12 +7,12 @@ import {
   cleanTitle,
   audioQuality,
   formatMinutes,
-  labelCaptures,
   isHttpUrl,
   sanitizeName,
   titleToName,
   errorMessage,
 } from "./lib/util.js";
+import { searchLessons } from "./lib/captures.js";
 import { saveLocalDir, queryLocalDirPermission } from "./lib/idb.js";
 
 // ---------------------------------------------------------------------------
@@ -46,6 +46,10 @@ const els = {
   countAudio: $("countAudio"),
   countMaster: $("countMaster"),
   masterInfo: $("masterInfo"),
+  search: $("search"),
+  clearSearch: $("clearSearch"),
+  searchMeta: $("searchMeta"),
+  searchCount: $("searchCount"),
   empty: $("empty"),
   emptyTitle: $("emptyTitle"),
   emptyText: $("emptyText"),
@@ -69,11 +73,15 @@ let state = null;
 let localDir = { handle: null, state: "missing" };
 let nameEdited = false;
 let captureTab = "audio";
+let searchQuery = "";
 let picking = false;
 let refreshing = false;
+let manualBusy = false;
 let captureSig = "";
 let jobsSig = "";
 let toastTimer = null;
+const chosenQuality = new Map();
+const recentlyIdentified = new Set();
 
 async function bg(message) {
   try {
@@ -86,6 +94,9 @@ async function bg(message) {
 function showToast(message, isError = false, ms = 3000) {
   if (!message) return;
   els.toast.textContent = message;
+  // Reinicia a animação de entrada mesmo quando o texto se repete.
+  els.toast.className = "toast";
+  void els.toast.offsetWidth;
   els.toast.className = `toast show ${isError ? "err" : "ok"}`;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
@@ -179,8 +190,32 @@ async function ensureLocalReady() {
 // Ações de download
 // ---------------------------------------------------------------------------
 
-async function startDownload(capture) {
-  if (!state || !capture) return;
+function selectedQuality(lesson) {
+  const qualities = (lesson && lesson.qualities) || [];
+  if (!qualities.length) return "";
+  const saved = chosenQuality.get(lesson.key);
+  if (saved !== undefined && qualities.some((item) => item.quality === saved)) return saved;
+  return lesson.bestQuality || qualities[0].quality || "";
+}
+
+function lessonSourceUrl(lesson, source, quality) {
+  if (!lesson) return "";
+  if (source === "master") return lesson.masterUrl || "";
+  const qualities = lesson.qualities || [];
+  const wanted = qualities.find((item) => item.quality === quality);
+  if (wanted && wanted.url) return wanted.url;
+  const best = qualities.find((item) => item.quality === lesson.bestQuality) || qualities[0];
+  return (best && best.url) || "";
+}
+
+async function startDownload(lesson, source) {
+  if (!state || !lesson) return;
+  const quality = selectedQuality(lesson);
+  const url = lessonSourceUrl(lesson, source, quality);
+  if (!url) {
+    showToast("Essa aula ainda não tem um áudio capturado. Dê play nela e tente de novo.", true, 4500);
+    return;
+  }
   const settings = state.settings;
   const destination = settings.defaultDestination === "drive" ? "drive" : "local";
 
@@ -199,25 +234,22 @@ async function startDownload(capture) {
     }
   }
 
-  const labels = labeledCaptures();
-  const captureIndex = (state.captures || []).indexOf(capture);
-  const label = captureIndex >= 0 ? labels[captureIndex] : null;
-  const suggested = settings.autoName && label ? suggestedCaptureName(label) : "";
+  const lessonTitle = cleanTitle(lesson.title || "");
+  const suggested = settings.autoName && lessonTitle ? titleToName(lessonTitle) : "";
   const typed = els.name.value.trim();
   if (!nameEdited && suggested) els.name.value = suggested;
   const fallback = suggested || "Aula";
   const name = sanitizeName((nameEdited ? typed : "") || suggested || typed || fallback);
-  const sourceTitle = (label && label.title) || "";
 
   const res = await bg({
     type: "start-job",
-    url: capture.url,
+    url,
     name,
     destination,
     tabId: state.tab ? state.tab.id : null,
     pageUrl: state.tab ? state.tab.url : "",
-    sourceTitle,
-    quality: capture.quality || audioQuality(capture.url),
+    sourceTitle: lessonTitle,
+    quality: quality || audioQuality(url),
   });
 
   if (!res || !res.ok) {
@@ -290,23 +322,15 @@ async function onJobAction(action, id) {
 
 function renderHeader() {
   if (!state) return;
-  els.versionLine.textContent = `v${state.version} • só o áudio, sem app local`;
+  els.versionLine.textContent = `v${state.version} • suas aulas ficam salvas aqui`;
   const tab = state.tab;
   els.tabHost.textContent = tab ? (cleanTitle(tab.title) || titleToName(tab.title) || "aba atual") : "sem aba ativa";
   els.tabHost.title = tab ? cleanTitle(tab.title) : "";
 }
 
-function labeledCaptures() {
-  return labelCaptures((state && state.captures) || [], (state && state.tab && state.tab.title) || "");
-}
-
-function suggestedCaptureName(label) {
-  return label && label.title ? titleToName(label.title) : "";
-}
-
 function renderName() {
   if (!state) return;
-  const first = labeledCaptures().find((item) => item.title) || null;
+  const first = (state.lessons || []).find((lesson) => lesson.title) || null;
   const auto = state.settings.autoName && first ? titleToName(first.title) : "";
   if (!nameEdited) {
     els.name.value = auto;
@@ -314,10 +338,33 @@ function renderName() {
   }
 }
 
-function thumbNode(capture, isMaster) {
+function formatLessonDate(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const sameYear = date.getFullYear() === new Date().getFullYear();
+  try {
+    const options = { day: "2-digit", month: "short" };
+    if (!sameYear) options.year = "numeric";
+    return new Intl.DateTimeFormat("pt-BR", options).format(date).replace(/\./g, "");
+  } catch (e) {
+    return "";
+  }
+}
+
+const NOTE_SVG =
+  '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V6l11-2v12"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>';
+const LIST_SVG =
+  '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>';
+
+function thumbNode(lesson, isMaster) {
   const wrap = h("div", { class: "capture-thumb", "aria-hidden": "true" });
-  const fallback = () => h("span", { class: "thumb-fallback", text: isMaster ? "≡" : "♪" });
-  const thumbnail = isHttpUrl(capture.thumbnail || "") ? capture.thumbnail : "";
+  const fallback = () => {
+    const glyph = h("span", { class: "thumb-fallback" });
+    glyph.innerHTML = isMaster ? LIST_SVG : NOTE_SVG; // SVG estático, sem dados da página
+    return glyph;
+  };
+  const thumbnail = isHttpUrl(lesson.thumbnail || "") ? lesson.thumbnail : "";
   if (!thumbnail) {
     wrap.append(fallback());
     return wrap;
@@ -340,55 +387,83 @@ function thumbNode(capture, isMaster) {
   return wrap;
 }
 
-function captureSubText(capture, isMaster) {
+function captureSubText(lesson, isMaster) {
   const details = [];
-  const author = cleanTitle(capture.author || "");
+  const author = cleanTitle(lesson.author || "");
   if (author) details.push(author);
-  const duration = Number(capture.duration) > 0 ? formatMinutes(capture.duration) : "";
+  const duration = Number(lesson.duration) > 0 ? formatMinutes(lesson.duration) : "";
   if (duration) details.push(duration);
-  details.push(isMaster ? "Índice do player: não tem som." : "Pronto para baixar.");
+  // A data já aparece no canto do cartão; aqui ficam autor, duração e faixas.
+  const count = (lesson.qualities || []).length;
+  if (count) details.push(`${count} ${count === 1 ? "qualidade" : "qualidades"}`);
+  if (!details.length) details.push(isMaster ? "Índice do player" : "Áudio capturado");
   return details.join(" • ");
 }
 
-function renderCaptures() {
-  const captures = (state && state.captures) || [];
-  const tabId = state && state.tab ? state.tab.id : null;
-  const tabTitle = state && state.tab ? cleanTitle(state.tab.title) : "";
-  const labels = labelCaptures(captures, tabTitle);
-  const audios = [];
-  const masters = [];
-  labels.forEach((item, index) => {
-    if (item.capture.kind === "audio") audios.push({ item, index });
-    else masters.push({ item, index });
-  });
+function looksLikeNumberQuery(value) {
+  return /^\s*(?:(?:call|aula|lesson|ep|epis[oó]dio)\s*)?#?\s*\d{1,4}\s*$/i.test(String(value || ""));
+}
 
-  // A aba Áudios é a padrão. Se a aba Playlist mestre ficar vazia e houver
-  // áudios, volta para Áudios em vez de deixar o usuário num vazio.
-  if (captureTab === "master" && masters.length === 0 && audios.length > 0) captureTab = "audio";
+function renderCaptures() {
+  const lessons = (state && state.lessons) || [];
+  const audioAll = lessons.filter((lesson) => (lesson.qualities || []).length > 0);
+  const masterAll = lessons.filter((lesson) => Boolean(lesson.masterUrl));
+  const query = searchQuery.trim();
+  const filteredAudio = query ? searchLessons(audioAll, query) : audioAll.slice();
+  const filteredMaster = query ? searchLessons(masterAll, query) : masterAll.slice();
+
+  // A aba Áudios é a padrão. Se não existir nenhuma playlist mestre salva e
+  // houver áudios, volta para Áudios em vez de deixar o usuário num vazio.
+  if (captureTab === "master" && masterAll.length === 0 && audioAll.length > 0) captureTab = "audio";
 
   const onAudio = captureTab === "audio";
-  const visible = onAudio ? audios : masters;
+  const visible = onAudio ? filteredAudio : filteredMaster;
+  const tabTotal = onAudio ? audioAll.length : masterAll.length;
+  const otherCount = onAudio ? filteredMaster.length : filteredAudio.length;
+
   els.tabAudio.classList.toggle("active", onAudio);
   els.tabMaster.classList.toggle("active", !onAudio);
   els.tabAudio.setAttribute("aria-selected", String(onAudio));
   els.tabMaster.setAttribute("aria-selected", String(!onAudio));
-  els.countAudio.textContent = String(audios.length);
-  els.countMaster.textContent = String(masters.length);
+  els.countAudio.textContent = String(filteredAudio.length);
+  els.countMaster.textContent = String(filteredMaster.length);
+  if (query) {
+    els.tabAudio.setAttribute("aria-label", `Áudios: ${filteredAudio.length} de ${audioAll.length} aulas`);
+    els.tabMaster.setAttribute("aria-label", `Playlist mestre: ${filteredMaster.length} de ${masterAll.length} aulas`);
+  } else {
+    els.tabAudio.removeAttribute("aria-label");
+    els.tabMaster.removeAttribute("aria-label");
+  }
   els.captures.setAttribute("aria-labelledby", onAudio ? "tabAudio" : "tabMaster");
-  els.masterInfo.hidden = !(!onAudio && masters.length > 0);
+  els.masterInfo.hidden = !(!onAudio && filteredMaster.length > 0);
+
+  els.clearSearch.hidden = !els.search.value;
+  els.searchMeta.hidden = !query;
+  if (query) {
+    els.searchCount.textContent = `Mostrando ${visible.length} de ${tabTotal} ${tabTotal === 1 ? "aula" : "aulas"}`;
+  }
 
   const sig = JSON.stringify([
     captureTab,
-    tabId,
-    tabTitle,
-    audios.length,
-    masters.length,
-    labels.map((item) => [
-      item.capture.url, item.capture.kind, item.capture.ts,
-      item.capture.title, item.capture.pageTitle, item.capture.metaSource,
-      item.capture.thumbnail, item.capture.quality, item.capture.duration,
-      item.capture.author, item.capture.metaPending,
-      item.title, item.metaPending,
+    query,
+    visible.length,
+    filteredAudio.length,
+    filteredMaster.length,
+    audioAll.length,
+    masterAll.length,
+    visible.map((lesson) => [
+      lesson.key,
+      lesson.title,
+      lesson.thumbnail,
+      lesson.duration,
+      lesson.author,
+      lesson.uploadDate,
+      lesson.metaSource,
+      lesson.metaPending,
+      lesson.bestQuality,
+      lesson.qualities.map((item) => [item.quality, item.url]),
+      lesson.masterUrl,
+      selectedQuality(lesson),
     ]),
   ]);
   if (sig === captureSig) return;
@@ -397,60 +472,103 @@ function renderCaptures() {
   els.captures.replaceChildren();
   els.empty.hidden = visible.length > 0;
   if (!visible.length) {
-    if (!onAudio) {
-      els.emptyTitle.textContent = "Nenhuma playlist mestre capturada nesta aba.";
+    if (query) {
+      const anyMatch = filteredAudio.length + filteredMaster.length > 0;
+      if (!anyMatch) {
+        if (looksLikeNumberQuery(query)) {
+          els.emptyTitle.textContent = "Nenhuma aula salva com esse número.";
+          els.emptyText.textContent =
+            "O catálogo local só guarda aulas já carregadas e capturadas neste navegador. Abra a aula e dê play nela para adicioná-la.";
+        } else {
+          els.emptyTitle.textContent = `Nenhuma aula encontrada para “${query}”.`;
+          els.emptyText.textContent =
+            "A busca consulta só as aulas já carregadas e capturadas neste navegador. Abra a aula e dê play nela para adicioná-la.";
+        }
+      } else {
+        const otherTab = onAudio ? "Playlist mestre" : "Áudios";
+        els.emptyTitle.textContent = "Nada nesta aba com esse filtro.";
+        els.emptyText.textContent = `Há ${otherCount} ${otherCount === 1 ? "aula" : "aulas"} na aba ${otherTab}.`;
+      }
+    } else if (!onAudio) {
+      els.emptyTitle.textContent = "Nenhuma playlist mestre salva.";
       els.emptyText.textContent = "Ela aparece junto com o player e não é necessária para baixar o áudio.";
-    } else if (masters.length > 0) {
+    } else if (masterAll.length > 0) {
       els.emptyTitle.textContent = "Nenhum áudio direto capturado ainda.";
-      els.emptyText.textContent = "Há playlist mestre nesta aba. Abra a aba “Playlist mestre” ou dê play de novo na aula.";
+      els.emptyText.textContent = "Há playlist mestre salva. Abra a aba “Playlist mestre” ou dê play na aula de novo.";
     } else {
-      els.emptyTitle.textContent = "Nada capturado nesta aba ainda.";
-      els.emptyText.textContent = "Dê play na aula e espere o vídeo carregar. Se o áudio já estava tocando, recarregue a página.";
+      els.emptyTitle.textContent = "Nenhuma aula capturada ainda.";
+      els.emptyText.textContent =
+        "Abra uma aula da Panda e dê play: ela aparece aqui com título, miniatura e as qualidades de áudio. A lista fica salva neste navegador.";
     }
   } else {
-    els.emptyTitle.textContent = "Nada capturado nesta aba ainda.";
-    els.emptyText.textContent = "Dê play na aula e espere o vídeo carregar. Se o áudio já estava tocando, recarregue a página.";
+    els.emptyTitle.textContent = "Nenhuma aula capturada ainda.";
+    els.emptyText.textContent =
+      "Abra uma aula da Panda e dê play: ela aparece aqui com título, miniatura e as qualidades de áudio. A lista fica salva neste navegador.";
   }
 
-  visible.forEach(({ item, index }) => {
-    const capture = item.capture;
-    const isMaster = capture.kind !== "audio";
-    const when = capture.ts ? new Date(capture.ts).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : "";
-    const quality = String(capture.quality || audioQuality(capture.url) || "").trim();
-    const pill = isMaster ? "PLAYLIST MESTRE" : quality ? `ÁUDIO • ${quality}` : "ÁUDIO";
-    const pending = !item.title && item.metaPending;
-    const title = item.title || (pending ? "Identificando a gravação…" : "Aula sem título");
-    const sub = captureSubText(capture, isMaster);
-    const typeLabel = isMaster ? "Playlist mestre" : "Áudio";
+  visible.forEach((lesson) => {
+    const isMaster = !onAudio;
+    const pending = !lesson.title && lesson.metaPending;
+    const title = lesson.title || (pending ? "Identificando a aula…" : "Aula sem título");
+    const quality = selectedQuality(lesson);
+    const qualities = lesson.qualities || [];
+    const dateLabel = formatLessonDate(lesson.uploadDate || "");
+    const number = Number.isFinite(lesson.number) ? lesson.number : null;
+    const isNewly = recentlyIdentified.has(lesson.key);
+    const sub = captureSubText(lesson, isMaster);
+
+    const chips = qualities.length
+      ? h(
+          "div",
+          { class: "qualities", role: "group", "aria-label": "Qualidade do áudio" },
+          qualities.map((item) =>
+            h("button", {
+              type: "button",
+              class: `quality-chip${item.quality === quality ? " active" : ""}`,
+              "aria-pressed": String(item.quality === quality),
+              "aria-label": `Usar qualidade ${item.quality || "padrão"}`,
+              dataset: { action: "quality", quality: item.quality },
+              text: item.quality || "padrão",
+            })
+          )
+        )
+      : null;
+
     const card = h(
-      "div",
+      "article",
       {
-        class: `capture ${isMaster ? "master" : "audio"}`,
+        class: `capture ${isMaster ? "master" : "audio"}${isNewly ? " fresh" : ""}`,
         role: "group",
-        "aria-label": `${typeLabel}: ${title}`,
+        "aria-label": `${isMaster ? "Playlist mestre" : "Aula"}: ${title}`,
+        dataset: { key: lesson.key, source: isMaster ? "master" : "audio" },
       },
-      thumbNode(capture, isMaster),
+      thumbNode(lesson, isMaster),
       h(
         "div",
         { class: "capture-body" },
         h(
           "div",
           { class: "capture-top" },
-          h("span", { class: "pill", text: pill }),
-          h("span", { class: "time", text: when ? `capturado às ${when}` : "" })
+          h("span", {
+            class: `lesson-number${number === null ? " generic" : ""}`,
+            text: number !== null ? `#${number}` : isMaster ? "Mestre" : "Áudio",
+          }),
+          dateLabel ? h("span", { class: "time", text: dateLabel }) : null
         ),
-        h("div", { class: `capture-title${pending ? " pending" : ""}`, title: item.title || "", text: title }),
-        h("div", { class: "capture-sub", text: sub }),
-        h(
-          "div",
-          { class: "capture-actions" },
-          h("button", { class: "primary", type: "button", dataset: { action: "download", index }, text: isMaster ? "Baixar áudio" : "Baixar este áudio" }),
-          h("button", { class: "ghost", type: "button", dataset: { action: "copy", index }, text: "Copiar URL" })
-        )
+        h("h3", { class: `capture-title${pending ? " pending" : ""}`, title: lesson.title || "", text: title }),
+        h("div", { class: "capture-sub", text: sub })
+      ),
+      chips,
+      h(
+        "div",
+        { class: "capture-actions" },
+        h("button", { class: "primary", type: "button", dataset: { action: "download" }, text: "Baixar áudio" }),
+        h("button", { class: "ghost", type: "button", dataset: { action: "copy" }, text: "Copiar URL" })
       )
     );
     els.captures.append(card);
   });
+  recentlyIdentified.clear();
 }
 
 function setCaptureTab(nextTab) {
@@ -696,24 +814,78 @@ function render() {
 // Atualização periódica
 // ---------------------------------------------------------------------------
 
+function applyState(next) {
+  const hadState = Boolean(state);
+  if (hadState && next && Array.isArray(next.lessons)) {
+    const previous = new Map((state.lessons || []).map((lesson) => [lesson.key, lesson]));
+    for (const lesson of next.lessons) {
+      const before = previous.get(lesson.key);
+      if (lesson.title && (!before || !before.title)) recentlyIdentified.add(lesson.key);
+    }
+  }
+  state = next;
+}
+
+async function loadState(message) {
+  const next = await bg(message);
+  if (!next || !next.ok) {
+    if (next && next.error) showToast(next.error, true, 4000);
+    return null;
+  }
+  applyState(next);
+  try {
+    localDir = await queryLocalDirPermission();
+  } catch (error) {
+    localDir = { handle: null, state: "unknown" };
+  }
+  render();
+  return next;
+}
+
 async function refresh() {
-  if (refreshing) return;
+  if (refreshing || manualBusy) return null;
   refreshing = true;
   try {
-    const next = await bg({ type: "get-state" });
-    if (!next || !next.ok) {
-      if (next && next.error) showToast(next.error, true, 4000);
-      return;
-    }
-    state = next;
-    try {
-      localDir = await queryLocalDirPermission();
-    } catch (error) {
-      localDir = { handle: null, state: "unknown" };
-    }
-    render();
+    return await loadState({ type: "get-state" });
   } finally {
     refreshing = false;
+  }
+}
+
+function setRefreshBusy(busy) {
+  els.refreshBtn.classList.toggle("is-refreshing", busy);
+  if (busy) els.refreshBtn.setAttribute("aria-busy", "true");
+  else els.refreshBtn.removeAttribute("aria-busy");
+  els.refreshBtn.disabled = busy;
+  els.refreshBtn.title = busy ? "Atualizando…" : "Atualizar lista de aulas";
+  els.refreshBtn.setAttribute("aria-label", busy ? "Atualizando lista de aulas" : "Atualizar lista de aulas");
+}
+
+// O clique em atualizar nunca é engolido pelo refresh automático: busca o
+// estado de novo, pede nova tentativa dos metadados pendentes, gira o ícone
+// por um tempo mínimo visível e confirma com o toast quantas aulas há.
+async function manualRefresh() {
+  if (manualBusy) return;
+  manualBusy = true;
+  setRefreshBusy(true);
+  const started = Date.now();
+  try {
+    const next = await loadState({ type: "get-state", retryPending: true });
+    const elapsed = Date.now() - started;
+    if (elapsed < 650) await new Promise((resolve) => setTimeout(resolve, 650 - elapsed));
+    if (next && next.ok) {
+      const count = Array.isArray(next.lessons) ? next.lessons.length : 0;
+      showToast(
+        count
+          ? `Lista atualizada — ${count} ${count === 1 ? "aula" : "aulas"}`
+          : "Lista atualizada — nenhuma aula salva ainda",
+        false,
+        2600
+      );
+    }
+  } finally {
+    manualBusy = false;
+    setRefreshBusy(false);
   }
 }
 
@@ -723,6 +895,35 @@ async function refresh() {
 
 els.name.addEventListener("input", () => {
   nameEdited = true;
+});
+
+function onSearchInput() {
+  searchQuery = els.search.value;
+  captureSig = "";
+  renderCaptures();
+}
+
+els.search.addEventListener("input", onSearchInput);
+els.search.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && els.search.value) {
+    event.preventDefault();
+    els.search.value = "";
+    onSearchInput();
+  }
+});
+els.clearSearch.addEventListener("click", () => {
+  els.search.value = "";
+  onSearchInput();
+  els.search.focus();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey) return;
+  const target = event.target;
+  const tag = target && target.tagName ? target.tagName.toLowerCase() : "";
+  if (tag === "input" || tag === "textarea" || tag === "select" || (target && target.isContentEditable)) return;
+  event.preventDefault();
+  els.search.focus();
+  els.search.select();
 });
 
 els.tabAudio.addEventListener("click", () => setCaptureTab("audio"));
@@ -764,21 +965,66 @@ els.destInfo.addEventListener("click", async (event) => {
   }
 });
 
+function lessonFromCard(node) {
+  if (!state || !node) return null;
+  const key = node.dataset.key || "";
+  return (state.lessons || []).find((lesson) => lesson.key === key) || null;
+}
+
 els.captures.addEventListener("click", async (event) => {
   const button = event.target.closest("[data-action]");
   if (!button || !state) return;
-  const capture = state.captures[Number(button.dataset.index)];
-  if (!capture) return;
-  if (button.dataset.action === "download") {
+  const card = button.closest(".capture");
+  const lesson = lessonFromCard(card);
+  if (!lesson) return;
+  const source = card.dataset.source === "master" ? "master" : "audio";
+  const action = button.dataset.action;
+
+  if (action === "quality") {
+    if (!button.hasAttribute("data-quality")) return;
+    const quality = button.dataset.quality || "";
+    chosenQuality.set(lesson.key, quality);
+    captureSig = "";
+    renderCaptures();
+    const againCard = Array.from(els.captures.querySelectorAll(".capture")).find(
+      (node) => node.dataset.key === lesson.key
+    );
+    const again = againCard
+      ? Array.from(againCard.querySelectorAll('[data-action="quality"]')).find(
+          (node) => node.dataset.quality === quality
+        )
+      : null;
+    if (again) again.focus();
+    return;
+  }
+
+  if (action === "download") {
     button.disabled = true;
     try {
-      await startDownload(capture);
+      await startDownload(lesson, source);
     } finally {
-      button.disabled = false;
+      if (button.isConnected) button.disabled = false;
     }
-  } else if (button.dataset.action === "copy") {
-    const ok = await copyText(capture.url);
-    showToast(ok ? "URL copiada para a área de transferência." : "Não consegui copiar a URL.", !ok, 2500);
+    return;
+  }
+
+  if (action === "copy") {
+    const url = lessonSourceUrl(lesson, source, selectedQuality(lesson));
+    if (!url) {
+      showToast("Essa aula ainda não tem uma URL de áudio.", true, 3000);
+      return;
+    }
+    const ok = await copyText(url);
+    if (ok) {
+      button.classList.add("copied");
+      button.textContent = "✓ URL copiada";
+      setTimeout(() => {
+        if (!button.isConnected) return;
+        button.classList.remove("copied");
+        button.textContent = "Copiar URL";
+      }, 1600);
+    }
+    showToast(ok ? "URL copiada para a área de transferência." : "Não consegui copiar a URL.", !ok, 2200);
   }
 });
 
@@ -797,20 +1043,17 @@ els.clearFinished.addEventListener("click", async () => {
   await refresh();
 });
 
-els.refreshBtn.addEventListener("click", async () => {
-  els.refreshBtn.disabled = true;
-  captureSig = ""; // força redesenhar as capturas
-  await refresh();
-  els.refreshBtn.disabled = false;
+els.refreshBtn.addEventListener("click", () => {
+  manualRefresh().catch((error) => showToast(errorMessage(error), true, 4000));
 });
 
 els.optionsBtn.addEventListener("click", openOptions);
 
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) refresh();
+  if (!document.hidden) refresh().catch(() => {});
 });
 
-refresh();
+refresh().catch(() => {});
 setInterval(() => {
   if (!document.hidden) refresh().catch(() => {});
 }, 700);

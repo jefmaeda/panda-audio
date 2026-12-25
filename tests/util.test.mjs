@@ -8,7 +8,7 @@ import {
   audioQuality,
   cleanTitle,
   formatMinutes,
-  labelCaptures,
+  parsePandaEmbed,
   recordingInfo,
   titleToName,
 } from "../extension/lib/util.js";
@@ -74,94 +74,36 @@ test("recordingInfo usa nome legível quando o caminho traz um slug", () => {
   assert.equal(recordingInfo("não é url").key, "");
 });
 
-test("labelCaptures não inventa numeração e usa o título real dos metadados", () => {
-  const titulo = "Gravações | O Gaijin Milionário";
-  const idA = "11111111-1111-4111-8111-111111111111";
-  const idB = "22222222-2222-4222-8222-222222222222";
-  // Lista vem da mais recente para a mais antiga, como no storage. A primeira
-  // gravação já recebeu o título real; a segunda ainda não (metadados pendentes).
-  const labels = labelCaptures(
-    [
-      {
-        url: `https://cdn.exemplo.com/${idA}/360p/audio.m3u8`,
-        kind: "audio",
-        title: "Expert João - Aula 03 - Boas-vindas",
-        pageTitle: titulo,
-        metaSource: "panda",
-      },
-      {
-        url: `https://cdn.exemplo.com/${idA}/playlist.m3u8`,
-        kind: "master",
-        title: "Expert João - Aula 03 - Boas-vindas",
-        pageTitle: titulo,
-        metaSource: "panda",
-      },
-      {
-        url: `https://cdn.exemplo.com/${idB}/720p/audio.m3u8`,
-        kind: "audio",
-        title: titulo,
-        pageTitle: titulo,
-        metaPending: true,
-      },
-    ],
-    titulo
+test("parsePandaEmbed reconhece o player incorporado da Panda e extrai id e zona", () => {
+  const id = "C5F04069-1EB8-4A86-B709-724A6692F235";
+  const embed = parsePandaEmbed(`https://player-vz-e8c5769c-5b3.tv.pandavideo.com.br/embed/?v=${id}`);
+  assert.deepEqual(embed, {
+    key: "c5f040691eb84a86b709724a6692f235",
+    id: id.toLowerCase(),
+    zone: "vz-e8c5769c-5b3",
+    embedUrl: `https://player-vz-e8c5769c-5b3.tv.pandavideo.com.br/embed/?v=${id}`,
+  });
+
+  const info = recordingInfo(embed.embedUrl);
+  assert.equal(info.key, embed.key);
+  assert.equal(info.id, id.toLowerCase());
+  assert.equal(info.zone, "vz-e8c5769c-5b3");
+  assert.equal(
+    info.key,
+    recordingInfo(`https://b-vz-e8c5769c-5b3.tv.pandavideo.com.br/${id}/playlist.m3u8`).key,
+    "embed, áudio e mestre da mesma aula compartilham a chave"
   );
-  assert.equal(labels[0].distinctRecordings, 2);
-  assert.deepEqual(labels.map((l) => l.title), ["Expert João - Aula 03 - Boas-vindas", "Expert João - Aula 03 - Boas-vindas", ""]);
-  assert.equal(labels[2].metaPending, true);
-  assert.equal(labels[0].recordingKey, labels[1].recordingKey, "áudio e mestre da mesma gravação compartilham o título real");
-  assert.notEqual(labels[0].recordingKey, labels[2].recordingKey);
-  assert.ok(labels.every((l) => !/Gravação/.test(l.title)), "não deve inventar rótulos numerados");
 });
 
-test("labelCaptures esconde o título genérico repetido da página quando há mais de uma gravação", () => {
-  const titulo = "Gravações | O Gaijin Milionário";
-  const labels = labelCaptures(
-    [
-      { url: "https://cdn.exemplo.com/11111111-1111-4111-8111-111111111111/audio.m3u8", title: titulo, pageTitle: titulo },
-      { url: "https://cdn.exemplo.com/22222222-2222-4222-8222-222222222222/audio.m3u8", title: titulo, pageTitle: titulo },
-    ],
-    titulo
-  );
-  assert.deepEqual(labels.map((l) => l.title), ["", ""]);
-  assert.ok(labels.every((l) => !l.hasTitle));
-});
-
-test("labelCaptures mantém o título real quando só há uma gravação ou títulos diferentes", () => {
-  const unico = labelCaptures(
-    [{ url: "https://cdn.exemplo.com/aula1/720p/audio.m3u8", kind: "audio", title: "Aula 01 - Boas-vindas | Panda" }],
-    "Página genérica"
-  );
-  assert.equal(unico[0].title, "Aula 01 - Boas-vindas");
-  assert.equal(unico[0].distinctRecordings, 1);
-
-  const diferentes = labelCaptures(
-    [
-      { url: "https://cdn.exemplo.com/video-a/audio.m3u8", title: "Aula 02 - Python" },
-      { url: "https://cdn.exemplo.com/video-b/audio.m3u8", title: "Aula 01 - Introdução" },
-    ],
-    "Página genérica"
-  );
-  assert.deepEqual(diferentes.map((l) => l.title), ["Aula 02 - Python", "Aula 01 - Introdução"]);
-});
-
-test("labelCaptures dá prioridade ao título dos metadados oficiais mesmo quando é parecido com o da página", () => {
-  const labels = labelCaptures(
-    [
-      {
-        url: "https://cdn.exemplo.com/video-a/audio.m3u8",
-        title: "Expert João - Aula 03",
-        metaSource: "panda",
-      },
-      {
-        url: "https://cdn.exemplo.com/video-b/audio.m3u8",
-        title: "Expert João - Aula 04",
-        metaSource: "panda",
-      },
-    ],
-    "Página do curso"
-  );
-  assert.deepEqual(labels.map((l) => l.title), ["Expert João - Aula 03", "Expert João - Aula 04"]);
+test("parsePandaEmbed ignora endereços que não são o embed oficial", () => {
+  const id = "c5f04069-1eb8-4a86-b709-724a6692f235";
+  assert.equal(parsePandaEmbed(`https://player-vz-e8c5769c-5b3.tv.pandavideo.com.br/embed/?v=${id}&autoplay=1`).key, "c5f040691eb84a86b709724a6692f235");
+  assert.equal(parsePandaEmbed(`https://exemplo.com/embed/?v=${id}`), null, "host precisa ser da Panda");
+  assert.equal(parsePandaEmbed(`https://player-vz-e8c5769c-5b3.tv.pandavideo.com.br/player/?v=${id}`), null);
+  assert.equal(parsePandaEmbed("https://player-vz-e8c5769c-5b3.tv.pandavideo.com.br/embed/?v=123"), null);
+  assert.equal(parsePandaEmbed(`https://b-vz-e8c5769c-5b3.tv.pandavideo.com.br/${id}/playlist.m3u8`), null);
+  assert.equal(parsePandaEmbed("não é url"), null);
+  assert.equal(parsePandaEmbed(""), null);
 });
 
 test("formatMinutes mostra durações amigáveis para os cartões", () => {

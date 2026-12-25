@@ -294,6 +294,7 @@ async function runJob(job, options, controller) {
     await report("playlist", 1, "Lendo a playlist...");
     const info = await loadMediaInfo(job.url, {
       signal,
+      quality: job.quality || "",
       log,
       onRetry: (attempt, wait) => log(`Tentando de novo em ${Math.round(wait / 1000)}s (tentativa ${attempt})...`),
     });

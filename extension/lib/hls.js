@@ -92,16 +92,73 @@ export function isMasterPlaylist(text) {
   );
 }
 
-export function parseMaster(text, baseUrl) {
-  const lines = linesOf(text);
+function qualityFromUrl(url) {
+  try {
+    const match = new URL(url).pathname.match(/(?:^|[\/_-])(\d{3,4}p)(?=[\/_.-]|$)/i);
+    return match ? match[1].toLowerCase() : "";
+  } catch (e) {
+    return "";
+  }
+}
 
-  // Se existir uma faixa de áudio dedicada, é ela que queremos.
-  for (const line of lines) {
+function qualityFromAttrs(attrs) {
+  const text = `${(attrs && attrs.NAME) || ""} ${(attrs && attrs["GROUP-ID"]) || ""}`;
+  const match = text.match(/(\d{3,4})p?\b/i);
+  if (match && /p\b/i.test(match[0])) return `${match[1]}p`.toLowerCase();
+  if (match && /^\s*\d{3,4}\s*$/.test(String((attrs && attrs.NAME) || ""))) return `${match[1]}p`;
+  return "";
+}
+
+function qualityValue(quality) {
+  const match = String(quality || "").match(/(\d{3,4})/);
+  return match ? Number(match[1]) : 0;
+}
+
+// Todas as faixas de áudio declaradas na playlist mestre (ex.: 360p, 480p e
+// 720p da Panda), na ordem em que aparecem, com a qualidade de cada uma.
+export function parseMasterAudioVariants(text, baseUrl) {
+  const variants = [];
+  const seen = new Set();
+  for (const line of linesOf(text)) {
     if (!line.startsWith("#EXT-X-MEDIA:")) continue;
     const attrs = parseAttrs(line);
-    if (String(attrs.TYPE || "").toUpperCase() === "AUDIO" && attrs.URI) {
-      return resolveUrl(baseUrl, attrs.URI);
+    if (String(attrs.TYPE || "").toUpperCase() !== "AUDIO" || !attrs.URI) continue;
+    let url;
+    try {
+      url = resolveUrl(baseUrl, attrs.URI);
+    } catch (e) {
+      continue;
     }
+    if (seen.has(url)) continue;
+    seen.add(url);
+    const quality = qualityFromUrl(url) || qualityFromAttrs(attrs);
+    variants.push({
+      url,
+      quality,
+      name: String(attrs.NAME || ""),
+      language: String(attrs.LANGUAGE || ""),
+      default: String(attrs.DEFAULT || "").toUpperCase() === "YES",
+    });
+  }
+  return variants;
+}
+
+export function parseMaster(text, baseUrl, options = {}) {
+  const lines = linesOf(text);
+  const wanted = String(options.quality || "").trim().toLowerCase();
+
+  // Se existir faixa de áudio dedicada, é ela que queremos: a da qualidade
+  // pedida ou, sem pedido, a de maior qualidade (empate mantém a ordem).
+  const variants = parseMasterAudioVariants(text, baseUrl);
+  if (variants.length) {
+    if (wanted) {
+      const hit = variants.find((variant) => variant.quality === wanted);
+      if (hit) return hit.url;
+    }
+    const ranked = variants
+      .map((variant, index) => ({ ...variant, index, rank: qualityValue(variant.quality) }))
+      .sort((a, b) => b.rank - a.rank || a.index - b.index);
+    return ranked[0].url;
   }
 
   // Senão, pega a primeira variante (pode ser vídeo+áudio).
@@ -315,7 +372,7 @@ export async function loadMediaInfo(url, opts = {}) {
     if (!isMasterPlaylist(text)) {
       return parseMedia(text, current);
     }
-    const next = parseMaster(text, current);
+    const next = parseMaster(text, current, { quality: opts.quality });
     if (opts.log) opts.log("Playlist mestre encontrada; seguindo para a faixa de áudio.");
     current = next;
   }

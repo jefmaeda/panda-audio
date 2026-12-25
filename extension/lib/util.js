@@ -101,11 +101,34 @@ export function formatMinutes(seconds) {
   return m ? `${h} h ${String(m).padStart(2, "0")} min` : `${h} h`;
 }
 
+const EMBED_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Reconhece o endereço do player incorporado da Panda
+// (https://player-vz-....tv.pandavideo.com.br/embed/?v=<uuid>), que aparece
+// assim que a aula é aberta, antes mesmo de o áudio ser carregado.
+export function parsePandaEmbed(url) {
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch (e) {
+    return null;
+  }
+  if (!/(^|\.)pandavideo\.com\.br$/i.test(parsed.hostname)) return null;
+  if (!/\/embed\/?$/i.test(parsed.pathname)) return null;
+  const id = String(parsed.searchParams.get("v") || "").trim().toLowerCase();
+  if (!EMBED_UUID_RE.test(id)) return null;
+  const zoneMatch = parsed.hostname.match(/(?:^|[.-])(vz-[a-z0-9]+-[a-z0-9]+)(?:\.|$)/i);
+  const zone = zoneMatch ? zoneMatch[1].toLowerCase() : "";
+  return { key: id.replace(/-/g, "").toLowerCase(), id, zone, embedUrl: parsed.href };
+}
+
 // Identifica a gravação por trás da URL HLS. Em URLs da Panda Video o caminho é
 // /{video_external_id}/{qualidade}/audio.m3u8 ou /{video_external_id}/playlist.m3u8:
 // o ID muda a cada gravação, mesmo quando a aba é uma lista com o mesmo título.
 export function recordingInfo(url) {
   const empty = { key: "", name: "", id: "", zone: "" };
+  const embed = parsePandaEmbed(url);
+  if (embed) return { key: embed.key, name: "", id: embed.id, zone: embed.zone };
   let parsed;
   try {
     parsed = new URL(url);
@@ -151,41 +174,6 @@ export function recordingInfo(url) {
     return { key: id.toLowerCase(), name, id: id.toLowerCase(), zone };
   }
   return { key: id.toLowerCase(), name: "", id: id.toLowerCase(), zone };
-}
-
-// Escolhe o título de exibição de cada captura sem inventar numeração nem
-// mostrar ID/URL. O título vindo dos metadados oficiais (metaSource) tem
-// prioridade; sem ele, usa o título da captura somente quando não é o título
-// genérico repetido da página (ex.: "Gravações | O Gaijin Milionário").
-export function labelCaptures(captures, pageTitle = "") {
-  const list = Array.isArray(captures) ? captures : [];
-  const page = cleanTitle(pageTitle);
-  const infos = list.map((capture) => recordingInfo(capture && capture.url));
-  const keys = new Set(infos.map((info, index) => info.key || `__${index}`));
-  const distinctRecordings = keys.size;
-
-  return list.map((capture, index) => {
-    const info = infos[index];
-    const key = info.key || `__${index}`;
-    const raw = cleanTitle((capture && capture.title) || "");
-    const capturePage = cleanTitle((capture && capture.pageTitle) || "") || page;
-    const fromMeta = Boolean(capture && capture.metaSource === "panda");
-    let title = "";
-    if (raw) {
-      if (fromMeta) title = raw;
-      else if (distinctRecordings <= 1 || raw !== capturePage) title = raw;
-    }
-    if (!title) title = info.name || "";
-    if (!title && !raw && distinctRecordings <= 1) title = page;
-    return {
-      capture,
-      title,
-      hasTitle: Boolean(title),
-      recordingKey: key,
-      distinctRecordings,
-      metaPending: Boolean(capture && capture.metaPending),
-    };
-  });
 }
 
 export function isHttpUrl(url) {

@@ -52,6 +52,14 @@ function metadataTitle(value) {
   return cleanTitle(title);
 }
 
+function metadataDate(value) {
+  if (value === undefined || value === null || value === "") return "";
+  const ms = typeof value === "number" ? (value < 1e12 ? value * 1000 : value) : Date.parse(String(value));
+  if (!Number.isFinite(ms)) return "";
+  const date = new Date(ms);
+  return Number.isNaN(date.getTime()) ? "" : date.toISOString();
+}
+
 export function parsePandaOEmbed(payload) {
   if (!payload || typeof payload !== "object") return null;
   const title = metadataTitle(payload.title);
@@ -62,7 +70,10 @@ export function parsePandaOEmbed(payload) {
   const durationRaw = Number(payload.duration);
   const duration = Number.isFinite(durationRaw) && durationRaw > 0 ? Math.round(durationRaw) : 0;
   const author = metadataTitle(payload.author_name);
-  return { title, thumbnail, duration, author };
+  const uploadDate = metadataDate(payload.upload_date !== undefined ? payload.upload_date : payload.uploadDate);
+  const hlsRaw = typeof payload.video_hls === "string" ? payload.video_hls.trim() : "";
+  const videoHls = hlsRaw && isHttpUrl(hlsRaw) ? hlsRaw : "";
+  return { title, thumbnail, duration, author, uploadDate, videoHls };
 }
 
 export async function fetchPandaMetadata(url, options = {}) {
