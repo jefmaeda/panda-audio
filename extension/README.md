@@ -1,16 +1,19 @@
-# 🧩 Extensão Baixar Áudio Panda (Chrome) — v2.0
+# 🧩 Extensão Baixar Áudio Panda (Chrome) — v2.3.0
 
-Extensão **Manifest V3 100% autônoma**: captura o `audio.m3u8` da aula que está tocando, baixa **somente o áudio** em `.m4a` e salva **direto no computador** (na pasta que você escolher) ou **no seu Google Drive** — sem app local, sem Python e sem `ffmpeg`.
+Extensão **Manifest V3 100% autônoma**: encontra aulas pelo título, deixa escolher a qualidade, baixa **somente o áudio** em `.m4a` e salva **direto no computador** (na pasta que você escolher) ou **no seu Google Drive** — sem app local, sem Python e sem `ffmpeg`.
 
 > 📖 Visão geral do projeto, capturas de tela e instruções: [README principal](../README.md).
 > ☁️ Guia visual do Google Drive: [docs/google-cloud.md](../docs/google-cloud.md).
+> 📦 Baixar a versão pronta: [GitHub Releases — v2.3.0](https://github.com/jefmaeda/panda-audio/releases/tag/v2.3.0).
 
 ---
 
 ## ✨ O que ela faz
 
 - 👀 Observa as requisições `.m3u8` de todas as abas e iframes (`chrome.webRequest`, sem bloquear nada).
-- 🟢 Guarda o `audio.m3u8` / `playlist.m3u8` e a **playlist mestre** por aba; **ignora o `video.m3u8`**.
+- 📚 Mantém um catálogo local de até 100 aulas, com títulos, miniaturas, duração, data e qualidades disponíveis.
+- 🔎 Busca aulas pelo número ou título, ignorando diferenças entre maiúsculas e acentos.
+- 🟢 Agrupa capturas de áudio e playlist mestre por aula; **ignora o `video.m3u8`**.
 - 🧹 Limpa as capturas da aba ao navegar para outra página ou fechar a aba.
 - 🎛️ No popup: cartões das capturas, nome editável (sugerido pelo título da aula), escolha entre **Computador** e **Google Drive**, e a fila de downloads com progresso, cancelar, tentar de novo, abrir no Drive e remover.
 - 🧵 **Fila em segundo plano** em um documento *offscreen*: fechar o popup não interrompe nada.
@@ -23,17 +26,19 @@ Extensão **Manifest V3 100% autônoma**: captura o `audio.m3u8` da aula que est
 
 ---
 
-## 🔧 Instalação (só uma vez)
+## 🔧 Instalação pelo GitHub (só uma vez)
 
-1. Abra o Chrome e digite `chrome://extensions` na barra de endereços.
-2. Ative o **Modo do desenvolvedor** (canto superior direito).
-3. Clique em **Carregar sem compactação**.
-4. Selecione esta pasta `extension` (dentro de `panda-audio`).
-5. Fixe o ícone na barra: clique no ícone de peça de quebra-cabeça e no alfinete ao lado de **Baixar Áudio Panda**.
+1. Baixe o pacote **[Baixar Áudio Panda 2.3.0](https://github.com/jefmaeda/panda-audio/releases/download/v2.3.0/panda-audio-v2.3.0-chrome-extension.zip)** e extraia para uma pasta permanente.
+2. No Chrome, digite `chrome://extensions` na barra de endereços.
+3. Ative o **Modo do desenvolvedor** (canto superior direito).
+4. Clique em **Carregar sem compactação** e selecione a pasta `extension` que veio no ZIP.
+5. Fixe o ícone na barra: clique no menu de extensões e no alfinete ao lado de **Baixar Áudio Panda**.
 
 > 🆔 O ID é fixo via `key` no `manifest.json`: `pngbimafmmegopplhofnejnfenngojcm`. Ele não muda de um computador para outro.
 >
 > 🔗 Por isso o redirect URI do Google é sempre: `https://pngbimafmmegopplhofnejnfenngojcm.chromiumapp.org/oauth2`
+>
+> ℹ️ Mantenha a pasta extraída no mesmo lugar. A extensão ainda não está publicada na Chrome Web Store; atualizações são baixadas pelo GitHub Releases.
 
 Requisito: **Chrome 116 ou superior** (desktop).
 
@@ -107,6 +112,7 @@ O resumo está abaixo; o passo a passo completo, com atalhos e solução de prob
 
 | Seção | O que tem |
 |:---|:---|
+| 📚 **Aulas capturadas** | Catálogo persistente, busca por número/título, miniaturas, duração e qualidades disponíveis. |
 | 💻 **Pasta deste computador** | Nome da pasta salva, selo de permissão, **Escolher pasta**, **Reautorizar pasta**, **Esquecer pasta**. |
 | ☁️ **Google Drive** | Conta conectada, **Conectar/Desconectar**, redirect URI com botão **Copiar**, ID da extensão, Client ID/Secret, escopo, nome da pasta, **Criar / usar pasta**, **Escolher pasta existente** e o passo a passo do Google Cloud. |
 | ⚙️ **Preferências** | Destino padrão (Computador/Google Drive), **Nome automático**, **Subpastas por mês**, **Notificações**. |
@@ -160,8 +166,8 @@ O resumo está abaixo; o passo a passo completo, com atalhos e solução de prob
 Os testes ficam na raiz do repositório:
 
 ```powershell
-npm test            # 30 testes unitários (HLS, AES-128, retomada, Drive, OAuth)
-npm run test:e2e    # 17 verificações no Chrome real com CDN e Drive simulados
+npm test            # 62 testes unitários (catálogo, HLS, AES-128, Drive, OAuth)
+npm run test:e2e    # 21 verificações no Chrome com HLS e Drive simulados
 ```
 
 ---

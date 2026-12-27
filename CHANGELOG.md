@@ -4,6 +4,36 @@ Todas as mudanças importantes deste projeto são registradas aqui.
 O formato segue a ideia de [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 e o projeto usa [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [2.3.0] — 2026-12-27
+
+**Versão final do projeto:** catálogo de aulas persistente, busca rápida, qualidade por aula e uma experiência visual completamente renovada no popup e nas configurações.
+
+### Adicionado
+
+- Catálogo local persistente das aulas encontradas, com título, miniatura, duração, data e qualidades disponíveis.
+- Busca por título ou número da aula, sem diferenciar maiúsculas ou acentos.
+- Organização das aulas nas abas **Áudios** e **Playlist mestre**, com indicação clara de qual captura baixar.
+- Novas ações para atualizar o catálogo e limpar aulas salvas.
+- Script opcional `npm run limpar-registro-chrome` para remover, com backup, uma entrada antiga duplicada da extensão no Chrome. O script exige que o Chrome esteja fechado e valida a integridade das preferências antes de alterar arquivos.
+
+### Alterado
+
+- Popup e página de configurações redesenhados em um visual editorial “caderno de estúdio”, adaptado para telas menores e navegação por teclado.
+- Histórico usa ícones SVG e a página de configurações apresenta seções mais claras para pasta local, Google Drive e preferências.
+- README, guia da extensão e capturas de tela atualizados para refletir a versão final.
+
+### Testado
+
+- **62/62 testes unitários** passando.
+- **21/21 verificações e2e** passando no Chrome 159, com HLS e Google Drive simulados.
+
+### Distribuição
+
+- Pacote pronto da extensão disponível em [Releases — v2.3.0](https://github.com/jefmaeda/panda-audio/releases/tag/v2.3.0).
+- A extensão é distribuída pelo GitHub e ainda requer instalação manual pelo modo de desenvolvedor do Chrome; não está publicada na Chrome Web Store.
+
+---
+
 ## [2.0.0] — 2026-12-23
 
 **Fase 3 concluída:** a extensão do Chrome vira **100% autônoma** — captura, baixa, verifica e salva o áudio no computador ou no Google Drive sem app local. O app em Python continua no repositório como opção legada/CLI.

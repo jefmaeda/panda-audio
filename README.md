@@ -4,10 +4,12 @@
 
 ### 🎧 Só o áudio das aulas. Pronto para o trajeto.
 
-**Extensão do Chrome 100% autônoma: captura o `audio.m3u8` da aula, baixa apenas o áudio em `.m4a` e salva direto na pasta que você escolher ou no seu Google Drive — sem app local, sem `ffmpeg` e sem downloaders de terceiros.**
+**Versão 2.3.0 · Extensão Chrome 100% autônoma.** Encontre a aula pelo título, escolha a qualidade e salve só o áudio em `.m4a` no computador ou no Google Drive — sem app local, sem `ffmpeg` e sem downloaders de terceiros.
 
 <br>
 
+[![Baixar v2.3.0](https://img.shields.io/badge/⬇️_Baixar-v2.3.0-5B21B6?style=for-the-badge)](https://github.com/jefmaeda/panda-audio/releases/latest)
+[![Código fonte](https://img.shields.io/badge/Código-fonte-221A2D?style=for-the-badge&logo=github&logoColor=white)](https://github.com/jefmaeda/panda-audio)
 [![Chrome MV3](https://img.shields.io/badge/Chrome_Extension-MV3-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white)](https://developer.chrome.com/docs/extensions/develop/migrate/what-is-mv3)
 [![Chrome 116+](https://img.shields.io/badge/Chrome-116%2B-34A853?style=for-the-badge&logo=googlechrome&logoColor=white)](https://www.google.com/chrome/)
 [![JavaScript](https://img.shields.io/badge/JavaScript-ES2022-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)](https://developer.mozilla.org/docs/Web/JavaScript)
@@ -17,14 +19,22 @@
 [![Google Drive](https://img.shields.io/badge/Google_Drive-upload_resumable-1FA463?style=for-the-badge&logo=googledrive&logoColor=white)](docs/google-cloud.md)
 [![Computador](https://img.shields.io/badge/Pasta_local-File_System_Access-2563EB?style=for-the-badge&logo=windows&logoColor=white)](#-dois-destinos)
 
-[![Fase 3 concluída](https://img.shields.io/badge/Fase_3-conclu%C3%ADda-16A34A?style=for-the-badge)](CHANGELOG.md)
-[![Testes 30/30](https://img.shields.io/badge/Testes-30%2F30_unit_%2B_17%2F17_e2e-16A34A?style=for-the-badge&logo=nodedotjs&logoColor=white)](#-testes)
+[![Versão 2.3.0](https://img.shields.io/badge/Vers%C3%A3o-2.3.0-16A34A?style=for-the-badge)](CHANGELOG.md)
+[![Testes 62 + 21](https://img.shields.io/badge/Testes-62_unit_%2B_21_e2e-16A34A?style=for-the-badge&logo=nodedotjs&logoColor=white)](#-testes)
 [![Licença MIT](https://img.shields.io/badge/Licen%C3%A7a-MIT-22C55E?style=for-the-badge&logo=opensourceinitiative&logoColor=white)](LICENSE)
-[![GitHub](https://img.shields.io/badge/GitHub-jefmaeda-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/jefmaeda)
 
 </div>
 
-> 🎯 **Objetivo:** baixar **somente o áudio** das aulas para ouvir no trajeto, com um clique, sem copiar URL manualmente e com **100% de código próprio** — sem serviços ou downloaders de terceiros. A partir da **v2.0**, a extensão faz tudo sozinha: baixa, verifica e entrega o arquivo no computador ou no Google Drive.
+> 🎯 **Objetivo:** baixar **somente o áudio** das aulas para ouvir no trajeto, sem copiar URL manualmente. O projeto não contorna DRM nem redistribui aulas: use apenas conteúdo a que você tem direito de acesso.
+
+### 🟣 Comece por aqui
+
+1. **[Baixe o Panda Audio 2.3.0](https://github.com/jefmaeda/panda-audio/releases/latest)** e extraia o ZIP.
+2. No Chrome, abra `chrome://extensions` e ligue o **Modo do desenvolvedor**.
+3. Clique em **Carregar sem compactação** e selecione a pasta `extension` extraída.
+4. Abra uma aula, dê play e clique no Panda Audio. Pronto 🎧
+
+> A extensão ainda não está na Chrome Web Store. Esta versão é distribuída pelo GitHub e requer instalação manual. Veja o passo a passo em **[Instalação](#-instalação)**.
 
 ---
 
@@ -33,17 +43,17 @@
 <table>
   <tr>
     <td width="42%" valign="top">
-      <img src="docs/screenshots/popup.png" alt="Popup v2 da extensão com capturas de áudio da aba, nome editável, escolha de destino e fila de downloads" width="100%">
-      <p align="center"><sub><b>🧩 Popup</b> — capturas da aba, nome, destino e fila em segundo plano</sub></p>
+<img src="docs/screenshots/popup.png" alt="Popup v2.3.0 com catálogo de aulas pesquisável, qualidades, destino e fila de downloads" width="100%">
+<p align="center"><sub><b>🧩 Aulas e fila</b> — catálogo pesquisável, qualidade, destino e downloads</sub></p>
     </td>
     <td width="58%" valign="top">
-      <img src="docs/screenshots/options.png" alt="Página de configurações da extensão com pasta local, Google Drive, preferências e histórico" width="100%">
-      <p align="center"><sub><b>⚙️ Configurações</b> — pasta local, Google Drive, preferências, histórico e o passo a passo do Google Cloud</sub></p>
+<img src="docs/screenshots/options.png" alt="Configurações v2.3.0 com pasta local, Google Drive, preferências e histórico" width="100%">
+<p align="center"><sub><b>⚙️ Configurações</b> — visual novo, Drive, preferências e histórico</sub></p>
     </td>
   </tr>
 </table>
 
-> 🖼️ As imagens acima são capturas reais da extensão v2, com dados de exemplo.
+> 🖼️ Capturas atuais da versão 2.3.0, usando conteúdo e contas demonstrativos.
 
 ---
 
@@ -54,7 +64,7 @@
 | **🎧 Só o áudio**<br>Ignora `video.m3u8` e baixa apenas a faixa de áudio. Uma aula de 1h31 vira um arquivo de ~84 MB, não um vídeo pesado. | **🧩 Extensão autônoma**<br>Captura, baixa, verifica e salva sem app local, sem Python e sem `ffmpeg`. O app local vira opcional/legado. | **💻 Computador**<br>Salva direto na pasta que você escolheu, pelo File System Access API — sem passar por Downloads. |
 | **☁️ Google Drive**<br>Upload resumable em pedaços de 8 MB, direto do navegador para a sua conta. Não precisa do Google Drive para Desktop. | **🧵 Fila em segundo plano**<br>Fechar o popup não interrompe nada. A fila roda em um documento offscreen, com progresso no ícone e notificações. | **🔄 Retomada de verdade**<br>Fechou o Chrome no meio? Ao reabrir, o download continua do ponto exato com o temporário do OPFS e checkpoints. |
 | **🛡️ Integridade verificada**<br>Antes de entregar, confere se o arquivo é fMP4/MPEG-TS válido e se o tamanho bate com o esperado. | **📁 Organização automática**<br>Nome vindo do título da aula, histórico dos últimos 100 arquivos e subpasta por mês (`AAAA-MM`) opcional. | **🔁 Nome único e deduplicação**<br>Se já existe `Aula.m4a`, o novo vira `Aula (2).m4a`, `Aula (3).m4a`… sem sobrescrever nem duplicar. |
-| **🔐 Sem DRM**<br>Só usa o que o seu próprio navegador já recebe para tocar a aula. Não contorna proteções nem lê cookies. | **🧪 Testado no Chrome real**<br>30 testes unitários em Node e 17 verificações de ponta a ponta no Chrome 159 com servidores simulados. | **⚖️ OAuth transparente**<br>O Drive usa o **seu** projeto do Google Cloud, com Client ID e Secret guardados só neste navegador. |
+| **🔐 Sem DRM**<br>Não contorna proteções nem lê cookies. Use somente conteúdo a que você tem direito de acesso. | **🧪 Testado no Chrome real**<br>62 testes unitários e 21 verificações de ponta a ponta no Chrome 159 com serviços simulados. | **⚖️ OAuth transparente**<br>O Drive usa o **seu** projeto do Google Cloud, com Client ID e Secret guardados só neste navegador. |
 
 ---
 
@@ -127,15 +137,14 @@ sequenceDiagram
 | 📦 **Node.js** | 22+ apenas para rodar os testes (não é necessário para usar a extensão) |
 | ☁️ **Google Cloud** | Opcional — só se você quiser salvar no Google Drive |
 
-### 1️⃣ Carregar a extensão (uma única vez)
+### 1️⃣ Baixar e carregar a extensão (uma única vez)
 
-1. Abra o Chrome e digite `chrome://extensions` na barra de endereços.
-2. Ative o **Modo do desenvolvedor** (canto superior direito).
-3. Clique em **Carregar sem compactação**.
-4. Selecione a pasta **`extension`** dentro de `panda-audio`.
-5. Fixe o ícone na barra: clique no ícone de peça de quebra-cabeça e no alfinete ao lado de **Baixar Áudio Panda**.
+1. Baixe o ZIP em **[Releases → v2.3.0](https://github.com/jefmaeda/panda-audio/releases/latest)** e extraia para uma pasta permanente.
+2. No Chrome, abra `chrome://extensions` e ative o **Modo do desenvolvedor**.
+3. Clique em **Carregar sem compactação** e selecione a pasta `extension` dentro do ZIP extraído.
+4. Para deixar o ícone à mão, abra o menu de extensões e fixe **Baixar Áudio Panda** na barra.
 
-> ℹ️ A extensão roda direto da pasta `extension` (não está publicada na Chrome Web Store), então esse carregamento é manual. O ID é fixo no manifest via `key`, então **é sempre o mesmo** em qualquer computador.
+> ℹ️ Mantenha a pasta extraída no mesmo lugar: o Chrome carrega a extensão dali. Ela ainda não está publicada na Chrome Web Store, por isso a instalação é manual. O ID da extensão é fixo e igual em todos os computadores.
 
 ### 2️⃣ Escolher a pasta do computador
 
@@ -241,12 +250,12 @@ O downloader é 100% próprio, em JavaScript, e roda dentro do Chrome: sem `ffmp
 
 ```text
 panda-audio/
-├── extension/                 # 🧩 Extensão Chrome autônoma (v2.0)
+├── extension/                 # 🧩 Extensão Chrome autônoma (v2.3.0)
 │   ├── manifest.json          # Manifest V3, ID fixo via key, permissões
 │   ├── background.js          # service worker: captura, fila, OAuth, notificações
 │   ├── offscreen.html / .js   # download HLS + verificação + entrega
-│   ├── popup.html / .css / .js
-│   ├── options.html / .css / .js
+│   ├── popup.html / .css / .js # Catálogo persistente, busca e fila
+│   ├── options.html / .css / .js # Configurações responsivas e histórico
 │   ├── lib/                   # util, store, idb, hls, verify, oauth, drive
 │   ├── icons/                 # ícones 16, 48 e 128 px
 │   └── README.md              # guia detalhado da extensão
@@ -262,7 +271,8 @@ panda-audio/
 │   └── screenshots/           # capturas reais (popup, opções, app legado)
 ├── panda_audio.py             # 🐍 app local (legado/opcional) + CLI
 ├── Baixar audio Panda.bat     # atalho do app local (Windows)
-├── package.json               # scripts de teste
+├── package.json               # testes e utilitários
+├── scripts/                   # manutenção segura do perfil Chrome (Windows)
 ├── CHANGELOG.md
 ├── LICENSE
 └── README.md
@@ -275,11 +285,11 @@ panda-audio/
 Os testes usam apenas o Node 22+ (sem dependências externas) e o Chrome instalado para o e2e.
 
 ```powershell
-npm test            # 30 testes unitários (HLS, AES-128, retomada, Drive, OAuth)
-npm run test:e2e    # 17 verificações no Chrome real com CDNs e Drive simulados
+npm test            # 62 testes unitários
+npm run test:e2e    # 21 verificações no Chrome com HLS e Drive simulados
 ```
 
-O e2e carrega a extensão de verdade no Chrome (headless), sobe servidores locais que imitam o HLS e a Drive API e valida: ID/redirect fixos, opções, captura por aba (ignorando vídeo), download local por byte range com hash SHA-256, nome único `(2)`, queda → retomada via checkpoint, cancelamento removendo o temporário, Drive com refresh token, pasta, upload e dedupe, subpasta por mês, token revogado e as interfaces do popup e das opções.
+O e2e carrega a extensão de verdade no Chrome (headless), sobe servidores locais que imitam o HLS e a Drive API e valida: ID/redirect fixos, catálogo e busca, opções, captura por aba (ignorando vídeo), download local por byte range com hash SHA-256, nome único `(2)`, queda → retomada via checkpoint, cancelamento removendo o temporário, Drive com refresh token, pasta, upload e dedupe, subpasta por mês, token revogado e interfaces do popup e das opções.
 
 > ℹ️ O único passo não automatizado é o login real no Google, que depende do seu consentimento. O fluxo OAuth (authorization code + PKCE + refresh token) é validado com um servidor local que imita o Google.
 
@@ -287,7 +297,7 @@ O e2e carrega a extensão de verdade no Chrome (headless), sobe servidores locai
 
 ## 🐍 App local (legado, opcional)
 
-A partir da v2.0 a extensão não precisa mais do app local. Os arquivos continuam no repositório como opção para quem preferir a janela Tkinter ou a linha de comando.
+A partir da v2.0 a extensão não precisa mais do app local. Os arquivos continuam no repositório como opção legada para quem preferir a janela Tkinter ou a linha de comando.
 
 <details>
 <summary><b>Ver instruções e captura do app local</b></summary>
@@ -326,7 +336,7 @@ O `--info` mostra duração, número de segmentos, tamanho estimado e se há cri
 |:---:|:---|:---|
 | ✅ | **Fase 1 — App local** | Janela Tkinter, parser HLS próprio, download rápido por byte range, fallback por segmentos e CLI. |
 | ✅ | **Fase 2 — Extensão Chrome** | Captura automática do `audio.m3u8` em qualquer aba/iframe, popup com capturas, botão de baixar e cópia de URL, integração com o app via `127.0.0.1`. |
-| ✅ | **Fase 3 — Extensão autônoma (v2.0)** | Download e gravação pela própria extensão com offscreen + OPFS: pasta local ou Google Drive, fila em segundo plano, notificações, nome automático, histórico, deduplicação, retomada e verificação de integridade. |
+| ✅ | **Fase 3 — Extensão autônoma (v2.0+)** | Download e gravação pela própria extensão com offscreen + OPFS; catálogo persistente com busca, qualidades e metadados; configurações responsivas; pasta local ou Google Drive; fila, retomada, histórico e verificação de integridade. |
 
 ---
 
