@@ -249,11 +249,16 @@ function sameTitle(a, b) {
   return norm(a) === norm(b);
 }
 
+const ICON_LOCAL =
+  '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>';
+const ICON_DRIVE =
+  '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.2 18.5a4.2 4.2 0 0 1-.7-8.34 5.6 5.6 0 0 1 10.82-1.1A3.9 3.9 0 0 1 17.5 18.5z"/></svg>';
+
 function historyItem(entry) {
   const isDrive = entry.destination === "drive";
   const icon = document.createElement("div");
   icon.className = "history-icon";
-  icon.textContent = isDrive ? "☁️" : "💻";
+  icon.innerHTML = isDrive ? ICON_DRIVE : ICON_LOCAL;
 
   const main = document.createElement("div");
   main.className = "history-main";

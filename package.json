@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
-    "test:e2e": "node tests/e2e/extension.e2e.mjs"
+    "test:e2e": "node tests/e2e/extension.e2e.mjs",
+    "limpar-registro-chrome": "node scripts/limpar-registro-antigo-chrome.mjs"
   },
   "license": "MIT"
 }
