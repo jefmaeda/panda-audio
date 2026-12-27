@@ -31,7 +31,7 @@
 
 1. **[Baixe o Panda Audio 2.3.0](https://github.com/jefmaeda/panda-audio/releases/latest)** e extraia o ZIP.
 2. No Chrome, abra `chrome://extensions` e ligue o **Modo do desenvolvedor**.
-3. Clique em **Carregar sem compactação** e selecione a pasta `extension` extraída.
+3. Clique em **Carregar sem compactação** e selecione a pasta extraída que contém o `manifest.json`.
 4. Abra uma aula, dê play e clique no Panda Audio. Pronto 🎧
 
 > A extensão ainda não está na Chrome Web Store. Esta versão é distribuída pelo GitHub e requer instalação manual. Veja o passo a passo em **[Instalação](#-instalação)**.
@@ -141,7 +141,7 @@ sequenceDiagram
 
 1. Baixe o ZIP em **[Releases → v2.3.0](https://github.com/jefmaeda/panda-audio/releases/latest)** e extraia para uma pasta permanente.
 2. No Chrome, abra `chrome://extensions` e ative o **Modo do desenvolvedor**.
-3. Clique em **Carregar sem compactação** e selecione a pasta `extension` dentro do ZIP extraído.
+3. Clique em **Carregar sem compactação** e selecione a pasta extraída que contém o `manifest.json`.
 4. Para deixar o ícone à mão, abra o menu de extensões e fixe **Baixar Áudio Panda** na barra.
 
 > ℹ️ Mantenha a pasta extraída no mesmo lugar: o Chrome carrega a extensão dali. Ela ainda não está publicada na Chrome Web Store, por isso a instalação é manual. O ID da extensão é fixo e igual em todos os computadores.

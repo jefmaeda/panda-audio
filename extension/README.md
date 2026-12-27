@@ -31,7 +31,7 @@ Extensão **Manifest V3 100% autônoma**: encontra aulas pelo título, deixa esc
 1. Baixe o pacote **[Baixar Áudio Panda 2.3.0](https://github.com/jefmaeda/panda-audio/releases/download/v2.3.0/panda-audio-v2.3.0-chrome-extension.zip)** e extraia para uma pasta permanente.
 2. No Chrome, digite `chrome://extensions` na barra de endereços.
 3. Ative o **Modo do desenvolvedor** (canto superior direito).
-4. Clique em **Carregar sem compactação** e selecione a pasta `extension` que veio no ZIP.
+4. Clique em **Carregar sem compactação** e selecione a pasta extraída que contém o `manifest.json`.
 5. Fixe o ícone na barra: clique no menu de extensões e no alfinete ao lado de **Baixar Áudio Panda**.
 
 > 🆔 O ID é fixo via `key` no `manifest.json`: `pngbimafmmegopplhofnejnfenngojcm`. Ele não muda de um computador para outro.
